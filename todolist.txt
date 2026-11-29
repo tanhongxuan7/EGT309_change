@@ -14,4 +14,3 @@ src or sub-folders – contains .py files that:
 • Trains models (not yet )
 • Evaluates models (not yet)
 it may also contain other files such as configuration files ? (not yet) 
-

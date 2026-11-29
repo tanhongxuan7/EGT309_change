@@ -1,0 +1,18 @@
+# Keep the build context small: only requirements.txt, src/, the raw CSV, eda.ipynb and run.sh are needed
+.git
+.gitignore
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+**/.ipynb_checkpoints
+
+# Generated outputs (mounted as volumes at run time instead)
+data/prepared
+saved_model
+reports
+
+# Documents not needed in the image
+ProjectData
+*.docx
+todolist.txt

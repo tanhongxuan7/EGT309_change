@@ -52,8 +52,8 @@ class EvaluationResult:
 
     def as_row(self) -> dict:
         """Flatten metrics and confusion-matrix counts into one table row."""
-        tn, fp, fn, tp = self.confusion.ravel()
-        return {"model": self.name, **self.metrics, "tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)}
+        tn, fp, fn, tp = (int(count) for count in self.confusion.ravel())
+        return {"model": self.name, **self.metrics, "tn": tn, "fp": fp, "fn": fn, "tp": tp}
 
 
 # --------------------------------------------------------------------------------------------
@@ -96,7 +96,10 @@ def compute_permutation_importance(
         )
     result = permutation_importance(
         model.pipeline, X, y,
-        scoring=settings.scoring, n_repeats=settings.n_repeats, random_state=seed, n_jobs=-1,
+        scoring=settings.scoring,
+        n_repeats=settings.n_repeats,
+        random_state=seed,
+        n_jobs=settings.n_jobs,
     )
     return (
         pd.DataFrame({
@@ -110,7 +113,9 @@ def compute_permutation_importance(
     )
 
 
-def evaluate_model(model: TrainedModel, X: pd.DataFrame, y: pd.Series, config: PipelineConfig) -> EvaluationResult:
+def evaluate_model(
+    model: TrainedModel, X: pd.DataFrame, y: pd.Series, config: PipelineConfig
+) -> EvaluationResult:
     """Score one trained model on the test set."""
     missing = sorted(set(model.feature_columns) - set(X.columns))
     if missing:
@@ -132,7 +137,9 @@ def evaluate_model(model: TrainedModel, X: pd.DataFrame, y: pd.Series, config: P
     importance_settings = config.evaluation.permutation_importance
     if importance_settings.enabled:
         logger.info("Computing permutation importance for %s", model.name)
-        result.importance = compute_permutation_importance(model, X, y, importance_settings, config.seed)
+        result.importance = compute_permutation_importance(
+            model, X, y, importance_settings, config.seed
+        )
     return result
 
 
@@ -170,7 +177,8 @@ def save_reports(
 
     if config.evaluation.save_plots:
         plots.plot_confusion_matrices(
-            {result.name: result.confusion for result in results}, report_dir / "confusion_matrices.png"
+            {result.name: result.confusion for result in results},
+            report_dir / "confusion_matrices.png",
         )
         plots.plot_precision_recall_curves(
             y_test, {result.name: result.probabilities for result in results},
@@ -184,7 +192,9 @@ def save_reports(
     logger.info("Reports written to %s", report_dir)
 
 
-def log_summary(table: pd.DataFrame, results: list[EvaluationResult], config: PipelineConfig) -> None:
+def log_summary(
+    table: pd.DataFrame, results: list[EvaluationResult], config: PipelineConfig
+) -> None:
     """Print the comparison table and each model's most important features."""
     evaluation = config.evaluation
     logger.info(
@@ -195,7 +205,9 @@ def log_summary(table: pd.DataFrame, results: list[EvaluationResult], config: Pi
     for result in results:
         if result.importance is not None:
             top = result.importance.head(3)
-            features = ", ".join(f"{row.feature} ({row.importance_mean:.3f})" for row in top.itertuples())
+            features = ", ".join(
+                f"{row.feature} ({row.importance_mean:.3f})" for row in top.itertuples()
+            )
             logger.info("Top features for %s: %s", result.name, features)
 
 
@@ -204,7 +216,9 @@ def run(config: PipelineConfig, model_names: list[str] | None = None) -> pd.Data
     selected = config.select_models(model_names)
     models = [load_model(config.model_dir, name) for name in selected]
     X_test, y_test = load_split(config.test_csv, config.data.target)
-    logger.info("Loaded %s: %d rows, %.1f%% positive", config.test_csv, len(X_test), 100 * y_test.mean())
+    logger.info(
+        "Loaded %s: %d rows, %.1f%% positive", config.test_csv, len(X_test), 100 * y_test.mean()
+    )
 
     results = [evaluate_model(model, X_test, y_test, config) for model in models]
     table = build_metrics_table(results, config.evaluation.primary_metric)

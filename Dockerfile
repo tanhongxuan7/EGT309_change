@@ -1,28 +1,30 @@
-# Use official Python runtime as base image
+# One image for both uses:
+#   - Pipeline (deployment): the default command runs prepare_data -> train -> evaluate via run.sh
+#   - Development: override the command to start Jupyter for eda.ipynb (see docker-compose.yml)
 FROM python:3.12-slim
 
-# Set working directory
-WORKDIR /notebook
+# No .pyc files in the image; print logs immediately instead of buffering them
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
 
-# Copy the notebook file
-COPY eda.ipynb .
-
-# Copy requirements file
+# Install dependencies first so this layer stays cached when only the code changes
 COPY requirements.txt .
-
-# Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Pipeline code, raw dataset and notebook
 COPY src/ ./src/
 COPY data/proj_machine_readings.csv ./data/
+COPY eda.ipynb run.sh ./
 
-# Expose Jupyter port
+# Strip Windows line endings (CRLF breaks bash scripts) and make the runner executable
+RUN sed -i 's/\r$//' run.sh && chmod +x run.sh
+
+# Jupyter port (development only)
 EXPOSE 8888
 
-# Run Jupyter when container starts
-CMD ["jupyter", "notebook", "--ip=0.0.0.0", "--port=8888", "--no-browser", "--allow-root"]
+# Default: run the whole pipeline in order. Arguments after the image name are passed to run.sh,
+# e.g. `docker run egt309 all` or `docker run egt309 sensor --set tuning.enabled=false`
+ENTRYPOINT ["./run.sh"]
+CMD ["sensor"]

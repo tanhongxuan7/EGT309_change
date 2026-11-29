@@ -51,7 +51,8 @@ def plot_precision_recall_curves(
 def plot_feature_importance(importance: pd.DataFrame, scoring: str, path: Path) -> None:
     """Draw a horizontal bar chart of permutation importance for each model.
 
-    ``importance`` must have the columns ``model``, ``feature``, ``importance_mean`` and ``importance_std``.
+    ``importance`` must have the columns ``model``, ``feature``, ``importance_mean`` and
+    ``importance_std``.
     """
     models = importance["model"].unique()
     figure, axes = plt.subplots(
@@ -60,7 +61,9 @@ def plot_feature_importance(importance: pd.DataFrame, scoring: str, path: Path) 
     )
     for ax, model in zip(axes[0], models):
         rows = importance[importance["model"] == model].sort_values("importance_mean")
-        ax.barh(rows["feature"], rows["importance_mean"], xerr=rows["importance_std"], color="tab:blue")
+        ax.barh(
+            rows["feature"], rows["importance_mean"], xerr=rows["importance_std"], color="tab:blue"
+        )
         ax.set_title(model)
         ax.set_xlabel(f"Drop in {scoring} when shuffled")
     _save(figure, path)

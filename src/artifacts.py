@@ -38,7 +38,9 @@ def load_split(path: Path, target: str) -> tuple[pd.DataFrame, pd.Series]:
         raise ValueError(f"Target column '{target}' is missing from {path}.")
     labels = set(data[target].unique())
     if not labels <= {0, 1} or len(labels) < 2:
-        raise ValueError(f"'{target}' in {path} must contain both labels 0 and 1; found {sorted(labels)}.")
+        raise ValueError(
+            f"'{target}' in {path} must contain both labels 0 and 1; found {sorted(labels)}."
+        )
 
     features = data.drop(columns=target)
     non_numeric = [column for column in features.columns if not is_numeric_dtype(features[column])]
@@ -66,6 +68,7 @@ class TrainedModel:
     best_params: dict[str, Any] = field(default_factory=dict)
     cv_scoring: str | None = None
     cv_score: float | None = None
+    cv_metrics: dict[str, dict[str, float]] = field(default_factory=dict)  # name -> mean, std
     training_seconds: float = 0.0
     trained_at: str = ""
 
@@ -79,6 +82,7 @@ class TrainedModel:
             "best_params": self.best_params,
             "cv_scoring": self.cv_scoring,
             "cv_score": self.cv_score,
+            "cv_metrics": self.cv_metrics,
             "training_seconds": round(self.training_seconds, 2),
             "trained_at": self.trained_at,
         }

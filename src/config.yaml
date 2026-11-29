@@ -1,17 +1,26 @@
-# Configuration for model training (src/train.py) and evaluation (src/evaluate.py).
+# Configuration for every pipeline step: data preparation (src/prepare_data.py),
+# model training (src/train.py) and evaluation (src/evaluate.py).
 #
 # - Relative paths are resolved from the project root.
 # - Any value can be overridden from the command line without editing this file, e.g.
+#     python -m src.prepare_data --set preparation.test_size=0.25
 #     python -m src.train --set models.random_forest.params.n_estimators=500
 #     python -m src.train --set tuning.enabled=false
 #     python -m src.evaluate --set evaluation.threshold=0.3
 
-seed: 42                              # Used for CV shuffling, random search and model random_state
+seed: 42                              # Used for the train/test split, CV shuffling, random search and model random_state
 
 data:
   feature_set: sensor                 # "sensor" (leakage-free, main) or "all" (includes leaky derived columns, comparison only)
   prepared_dir: data/prepared         # Output folder of src.prepare_data (cleaned train.csv / test.csv per feature set)
   target: maintenance_required
+
+# Data preparation (src.prepare_data): ingest -> stratified split -> feature engineering.
+preparation:
+  raw_csv: data/proj_machine_readings.csv
+  test_size: 0.2                      # Fraction of rows held out for evaluation (stratified on the target)
+  temperature_threshold: 90.0         # deg C; creates feature temp_above_<value>. EDA: maintenance rate is 100% above 90
+  vibration_threshold: 80.0           # mm/s (absolute value); creates vibration_above_<value>. EDA: 100% above 80
 
 output:
   model_dir: saved_model              # Trained models are saved to <model_dir>/<feature_set>/<model_name>.joblib
@@ -76,3 +85,4 @@ evaluation:
     n_repeats: 5
     scoring: average_precision
     max_samples: 5000                 # Stratified test subsample to keep it fast; null = use the full test set
+    n_jobs: -1                        # -1 = use all CPU cores

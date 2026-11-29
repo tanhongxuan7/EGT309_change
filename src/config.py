@@ -1,8 +1,11 @@
-"""Load and validate the training/evaluation configuration (src/config.yaml).
+"""Load and validate the pipeline configuration (src/config.yaml).
 
 The YAML file is turned into typed, read-only dataclasses so that every other module accesses
 settings as attributes (``config.tuning.cv_folds``) and typos or invalid values fail early with a
 clear message instead of deep inside scikit-learn.
+
+All three pipeline steps (``src.prepare_data``, ``src.train`` and ``src.evaluate``) read this one
+file, so paths, the feature set and the random seed are defined in a single place.
 """
 
 from __future__ import annotations
@@ -47,8 +50,21 @@ def _require_at_least(name: str, value: Any, minimum: int) -> None:
         raise ValueError(f"'{name}' must be an integer >= {minimum}; got {value!r}.")
 
 
+def _require_number(name: str, value: Any) -> None:
+    """Raise if ``value`` is not an int or float (booleans are rejected)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"'{name}' must be a number; got {value!r}.")
+
+
+def _require_fraction(name: str, value: Any) -> None:
+    """Raise if ``value`` is not a number strictly between 0 and 1."""
+    _require_number(name, value)
+    if not 0.0 < value < 1.0:
+        raise ValueError(f"'{name}' must be between 0 and 1 (exclusive); got {value!r}.")
+
+
 def resolve_path(path: str | Path) -> Path:
-    """Return ``path`` as an absolute path, treating relative paths as relative to the project root."""
+    """Return ``path`` as an absolute path; relative paths are taken from the project root."""
     path = Path(path)
     return path if path.is_absolute() else PROJECT_ROOT / path
 
@@ -58,7 +74,7 @@ def resolve_path(path: str | Path) -> Path:
 # --------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class DataConfig:
-    """Location of the cleaned train/test CSVs produced by ``src.prepare_data``."""
+    """Which feature set to use and where its cleaned train/test CSVs are stored."""
 
     feature_set: str = "sensor"
     prepared_dir: str = "data/prepared"
@@ -66,6 +82,21 @@ class DataConfig:
 
     def __post_init__(self) -> None:
         _require_choice("data.feature_set", self.feature_set, FEATURE_SETS)
+
+
+@dataclass(frozen=True)
+class PreparationConfig:
+    """How ``src.prepare_data`` splits the raw CSV and builds features from it."""
+
+    raw_csv: str = "data/proj_machine_readings.csv"
+    test_size: float = 0.2
+    temperature_threshold: float = 90.0
+    vibration_threshold: float = 80.0
+
+    def __post_init__(self) -> None:
+        _require_fraction("preparation.test_size", self.test_size)
+        _require_number("preparation.temperature_threshold", self.temperature_threshold)
+        _require_number("preparation.vibration_threshold", self.vibration_threshold)
 
 
 @dataclass(frozen=True)
@@ -107,7 +138,9 @@ class ModelConfig:
     def __post_init__(self) -> None:
         for name, values in self.search_space.items():
             if not isinstance(values, list) or not values:
-                raise ValueError(f"search_space '{name}' must be a non-empty list; got {values!r}.")
+                raise ValueError(
+                    f"search_space '{name}' must be a non-empty list; got {values!r}."
+                )
 
 
 @dataclass(frozen=True)
@@ -118,12 +151,14 @@ class PermutationImportanceConfig:
     n_repeats: int = 5
     scoring: str = "average_precision"
     max_samples: int | None = 5000
+    n_jobs: int = -1
 
     def __post_init__(self) -> None:
-        _require_at_least("evaluation.permutation_importance.n_repeats", self.n_repeats, 1)
-        _require_scorer("evaluation.permutation_importance.scoring", self.scoring)
+        section = "evaluation.permutation_importance"
+        _require_at_least(f"{section}.n_repeats", self.n_repeats, 1)
+        _require_scorer(f"{section}.scoring", self.scoring)
         if self.max_samples is not None:
-            _require_at_least("evaluation.permutation_importance.max_samples", self.max_samples, 1)
+            _require_at_least(f"{section}.max_samples", self.max_samples, 1)
 
 
 @dataclass(frozen=True)
@@ -138,17 +173,17 @@ class EvaluationConfig:
     )
 
     def __post_init__(self) -> None:
-        if not 0.0 < self.threshold < 1.0:
-            raise ValueError(f"'evaluation.threshold' must be between 0 and 1; got {self.threshold}.")
+        _require_fraction("evaluation.threshold", self.threshold)
         _require_choice("evaluation.primary_metric", self.primary_metric, REPORTED_METRICS)
 
 
 @dataclass(frozen=True)
 class PipelineConfig:
-    """Complete configuration for the training and evaluation steps."""
+    """Complete configuration for the preparation, training and evaluation steps."""
 
     seed: int = 42
     data: DataConfig = field(default_factory=DataConfig)
+    preparation: PreparationConfig = field(default_factory=PreparationConfig)
     output: OutputConfig = field(default_factory=OutputConfig)
     tuning: TuningConfig = field(default_factory=TuningConfig)
     models: dict[str, ModelConfig] = field(default_factory=dict)
@@ -157,14 +192,24 @@ class PipelineConfig:
     def __post_init__(self) -> None:
         _require_at_least("seed", self.seed, 0)
 
-    # Paths are split by feature set so "sensor" and "all" runs never overwrite each other.
+    # Output paths are split by feature set so "sensor" and "all" runs never overwrite each other.
+    @property
+    def raw_csv(self) -> Path:
+        """The raw dataset read by ``src.prepare_data``."""
+        return resolve_path(self.preparation.raw_csv)
+
+    @property
+    def split_dir(self) -> Path:
+        """Folder holding the prepared ``train.csv`` and ``test.csv`` for this feature set."""
+        return resolve_path(self.data.prepared_dir) / self.data.feature_set
+
     @property
     def train_csv(self) -> Path:
-        return resolve_path(self.data.prepared_dir) / self.data.feature_set / "train.csv"
+        return self.split_dir / "train.csv"
 
     @property
     def test_csv(self) -> Path:
-        return resolve_path(self.data.prepared_dir) / self.data.feature_set / "test.csv"
+        return self.split_dir / "test.csv"
 
     @property
     def model_dir(self) -> Path:
@@ -202,7 +247,7 @@ class PipelineConfig:
 # Loading
 # --------------------------------------------------------------------------------------------
 def _build_section(cls: type, raw: Any, section: str) -> Any:
-    """Create dataclass ``cls`` from a mapping, rejecting unknown or missing keys with a clear error."""
+    """Create dataclass ``cls`` from a mapping, rejecting unknown or missing keys clearly."""
     raw = {} if raw is None else raw
     if not isinstance(raw, dict):
         raise ValueError(f"'{section}' must be a mapping; got {type(raw).__name__}.")
@@ -210,7 +255,8 @@ def _build_section(cls: type, raw: Any, section: str) -> Any:
     unknown = sorted(set(raw) - allowed)
     if unknown:
         raise ValueError(
-            f"Unknown key(s) in '{section}': {', '.join(unknown)}. Allowed: {', '.join(sorted(allowed))}."
+            f"Unknown key(s) in '{section}': {', '.join(unknown)}. "
+            f"Allowed: {', '.join(sorted(allowed))}."
         )
     try:
         return cls(**raw)
@@ -219,7 +265,7 @@ def _build_section(cls: type, raw: Any, section: str) -> Any:
 
 
 def build_config(raw: dict[str, Any]) -> PipelineConfig:
-    """Convert a raw configuration mapping (e.g. parsed YAML) into a validated ``PipelineConfig``."""
+    """Convert a raw mapping (e.g. parsed YAML) into a validated ``PipelineConfig``."""
     raw = dict(raw or {})
     evaluation = dict(raw.pop("evaluation", None) or {})
     evaluation["permutation_importance"] = _build_section(
@@ -233,6 +279,9 @@ def build_config(raw: dict[str, Any]) -> PipelineConfig:
 
     sections = {
         "data": _build_section(DataConfig, raw.pop("data", None), "data"),
+        "preparation": _build_section(
+            PreparationConfig, raw.pop("preparation", None), "preparation"
+        ),
         "output": _build_section(OutputConfig, raw.pop("output", None), "output"),
         "tuning": _build_section(TuningConfig, raw.pop("tuning", None), "tuning"),
         "evaluation": _build_section(EvaluationConfig, evaluation, "evaluation"),
@@ -277,10 +326,13 @@ def load_config(
 
 
 # --------------------------------------------------------------------------------------------
-# Shared command-line helpers for src.train and src.evaluate
+# Shared command-line helpers for src.prepare_data, src.train and src.evaluate
 # --------------------------------------------------------------------------------------------
-def add_config_arguments(parser: argparse.ArgumentParser) -> None:
-    """Add the options that both the training and the evaluation scripts accept."""
+def add_config_arguments(parser: argparse.ArgumentParser, select_models: bool = True) -> None:
+    """Add the options shared by every pipeline step.
+
+    ``--models`` is only added when ``select_models`` is True (training and evaluation).
+    """
     parser.add_argument(
         "--config", type=Path, default=DEFAULT_CONFIG_PATH,
         help="YAML configuration file (default: src/config.yaml).",
@@ -289,10 +341,11 @@ def add_config_arguments(parser: argparse.ArgumentParser) -> None:
         "--feature-set", choices=FEATURE_SETS,
         help="Shortcut for --set data.feature_set=<value>.",
     )
-    parser.add_argument(
-        "--models", nargs="+", metavar="NAME",
-        help="Only use these models (default: every model enabled in the config).",
-    )
+    if select_models:
+        parser.add_argument(
+            "--models", nargs="+", metavar="NAME",
+            help="Only use these models (default: every model enabled in the config).",
+        )
     parser.add_argument(
         "--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
         help="Override a config value, e.g. --set models.random_forest.params.n_estimators=500. "
@@ -323,20 +376,27 @@ def configure_logging(level: str = "INFO") -> None:
 
 def run_from_command_line(
     description: str,
-    run: Callable[[PipelineConfig, list[str] | None], Any],
+    run: Callable[..., Any],
     argv: list[str] | None = None,
+    select_models: bool = True,
 ) -> None:
-    """Parse the shared options, load the config and call ``run(config, model_names)``.
+    """Parse the shared options, load the config and call the step's ``run`` function.
 
-    Configuration and missing-file errors are shown as a short message instead of a traceback.
+    ``run`` is called as ``run(config, model_names)`` when ``select_models`` is True, otherwise as
+    ``run(config)``. Configuration and missing-file errors are shown as a short message instead of
+    a traceback.
     """
     parser = argparse.ArgumentParser(
         description=description, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    add_config_arguments(parser)
+    add_config_arguments(parser, select_models)
     args = parser.parse_args(argv)
     configure_logging(args.log_level)
     try:
-        run(config_from_args(args), args.models)
+        config = config_from_args(args)
+        if select_models:
+            run(config, args.models)
+        else:
+            run(config)
     except (FileNotFoundError, ValueError) as error:
         parser.exit(1, f"Error: {error}\n")

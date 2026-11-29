@@ -22,13 +22,14 @@ Each member must write at least one `.py` file for the code-quality assessment.
 | `src/ingest.py` | Khoo Jayho (Week 7) | CSV ingestion and validation |
 | `src/features.py` | Khoo Jayho (Week 7) | Data cleaning and feature engineering |
 | `src/prepare_data.py` | Khoo Jayho (Week 7) | Training/test split and CSV export |
-| `src/config.yaml` | TODO | Hyperparameters, search spaces, paths and evaluation settings |
+| `src/config.yaml` | TODO | Data split, feature thresholds, hyperparameters, search spaces, paths and evaluation settings |
 | `src/config.py` | TODO | Loads and validates the YAML config; shared command-line options |
 | `src/model_factory.py` | TODO | Builds model pipelines and grid/random searches from the config |
 | `src/artifacts.py` | TODO | Loads the prepared splits; saves and loads trained models |
 | `src/train.py` | TODO | Tunes, trains and saves each configured model |
 | `src/evaluate.py` | TODO | Test-set metrics, confusion matrices and permutation feature importance |
 | `src/plots.py` | TODO | Model-comparison charts |
+| `src/tables.py` | TODO | Formats result tables for terminal output |
 | `run.sh` | TODO | Runs the full pipeline end to end |
 
 ## 2. Problem statement (summary)
@@ -51,13 +52,14 @@ contribute most to the target must be identified.
 │   ├── ingest.py                   # Load and validate the raw CSV
 │   ├── features.py                 # Cleaning and feature engineering
 │   ├── prepare_data.py             # Stratified train/test split -> data/prepared/<feature_set>/
-│   ├── config.yaml                 # Model, tuning, path and evaluation settings
+│   ├── config.yaml                 # Preparation, model, tuning, path and evaluation settings
 │   ├── config.py                   # Config loading/validation and shared CLI options
 │   ├── model_factory.py            # Builds pipelines and hyperparameter searches
 │   ├── artifacts.py                # Prepared-data loading, model save/load
 │   ├── train.py                    # Tune, train and save models
 │   ├── evaluate.py                 # Test-set metrics and feature importance
-│   └── plots.py                    # Comparison charts
+│   ├── plots.py                    # Comparison charts
+│   └── tables.py                   # Terminal tables (training score matrix)
 ├── saved_model/<feature_set>/      # Trained models (.joblib), training_summary.json, config_used.yaml
 ├── reports/<feature_set>/          # metrics.csv/json, feature_importance.csv, plots
 └── run.sh                          # Runs the pipeline end to end
@@ -91,8 +93,16 @@ python -m src.prepare_data
 
 This reads `data/proj_machine_readings.csv` and writes `train.csv` and `test.csv` under
 `data/prepared/sensor/`. The default split is stratified 80/20 with seed 42. Each output includes
-`maintenance_required` as its final column. Use `--input`, `--output-dir`, `--test-size` or `--seed`
-to override the defaults.
+`maintenance_required` as its final column. These settings come from the `seed`, `data` and
+`preparation` sections of [src/config.yaml](src/config.yaml) and can be overridden with `--set`:
+
+```powershell
+python -m src.prepare_data --set preparation.test_size=0.25 --set seed=7
+python -m src.prepare_data --set preparation.temperature_threshold=85   # creates temp_above_85
+```
+
+If you change a feature threshold, retrain the models. `src.evaluate` stops with an error if a model
+was trained on different feature columns from the test data.
 
 `--feature-set all` writes to `data/prepared/all/` and includes derived columns that leak the target.
 Use it only for comparison.
@@ -106,8 +116,9 @@ python -m src.evaluate    # score them on the test set, write reports/sensor/
 
 Or run all three steps at once (Git Bash / Linux / Docker): `./run.sh` (or `./run.sh all`).
 
-All settings live in [src/config.yaml](src/config.yaml): fixed hyperparameters (`params`), tuning
-search spaces (`search_space`), tuning method/CV folds/scoring, the decision threshold and the paths.
+All settings live in [src/config.yaml](src/config.yaml), which all three steps read: the data
+split and feature thresholds (`preparation`), fixed hyperparameters (`params`), tuning search spaces
+(`search_space`), tuning method/CV folds/scoring, the decision threshold and the paths.
 Any value can also be changed for one run without editing the file:
 
 ```powershell
@@ -127,16 +138,53 @@ values or missing input files. Run `python -m src.train --help` for every option
 Note: the prepared CSVs already contain imputed temperatures (median from the whole training split),
 so the cross-validation folds share that median. The effect is negligible here (MCAR, 14% missing).
 
-## 6. Docker development environment
+## 6. Docker
 
-Build the image from the repository root. Mount the local `data` directory to retain generated CSVs.
+One image ([Dockerfile](Dockerfile)) is used both to run the pipeline and as the development environment.
+Requires Docker Desktop (or Docker Engine with the Compose plugin). Run all commands from the repository root.
+
+### Run the pipeline (one container per stage, in order)
+
+[docker-compose.yml](docker-compose.yml) runs each stage in its own container. Each stage starts only after the
+previous one finishes successfully:
+
+| Order | Service | Runs | Output (written to the host) |
+|-------|---------|------|------------------------------|
+| 1 | `prepare` | `python -m src.prepare_data` – ingest, clean, engineer features, split | `data/prepared/<feature_set>/` |
+| 2 | `train` | `python -m src.train` – tune, train and save every enabled model | `saved_model/<feature_set>/` |
+| 3 | `evaluate` | `python -m src.evaluate` – test-set metrics and plots | `reports/<feature_set>/` |
+
+```powershell
+docker compose up --build                                   # full pipeline, "sensor" feature set
+$env:FEATURE_SET = "all"; docker compose up                 # "all" feature set (PowerShell)
+docker compose run --rm --no-deps train --set tuning.enabled=false       # re-run one stage only
+docker compose run --rm --no-deps evaluate --set evaluation.threshold=0.3
+```
+
+`--no-deps` re-runs just that stage using the outputs already on disk. Without it, Compose first re-runs the
+earlier stages too.
+
+`src/config.yaml` is mounted into the containers, so config changes take effect without rebuilding. Code changes
+in `src/` need `--build`.
+
+### Run the pipeline as a single container
+
+The image's default command is `run.sh`, which runs the same three steps in order:
 
 ```powershell
 docker build -t egt309 .
-docker run --rm --mount "type=bind,source=$($PWD.Path)\data,target=/notebook/data" egt309 python -m src.prepare_data
+docker run --rm -v "${PWD}/saved_model:/app/saved_model" -v "${PWD}/reports:/app/reports" egt309
+docker run --rm egt309 sensor --set tuning.enabled=false    # arguments are passed to run.sh
 ```
 
-To start the EDA notebook, run `docker run --rm -p 127.0.0.1:8888:8888 egt309` and open the URL from the container logs.
+### Development environment (Jupyter)
+
+```powershell
+docker compose --profile dev up notebook
+```
+
+Open the `http://127.0.0.1:8888/...?token=...` URL from the logs. The project folder is mounted at `/app`, so edits to
+`eda.ipynb` and `src/` are saved on the host.
 
 ## 7. Summary of key EDA findings
 

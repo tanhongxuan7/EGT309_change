@@ -3,6 +3,11 @@ data:
   feature_set: sensor
   prepared_dir: data/prepared
   target: maintenance_required
+preparation:
+  raw_csv: data/proj_machine_readings.csv
+  test_size: 0.2
+  temperature_threshold: 90.0
+  vibration_threshold: 80.0
 output:
   model_dir: saved_model
   report_dir: reports
@@ -84,3 +89,4 @@ evaluation:
     n_repeats: 5
     scoring: average_precision
     max_samples: 5000
+    n_jobs: -1

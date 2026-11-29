@@ -1,33 +1,82 @@
-"""Load and validate the project's labeled machine readings."""
+"""Ingest the raw machine readings CSV and check that it matches the expected schema.
+
+The raw file is only read and validated here; cleaning and feature engineering happen in
+``src.features`` so that they can be fitted on the training split alone.
+"""
+
+from __future__ import annotations
 
 from pathlib import Path
 
 import pandas as pd
 
 DEFAULT_INPUT = Path(__file__).resolve().parents[1] / "data" / "proj_machine_readings.csv"
+
+# Schema of the raw dataset
 TARGET = "maintenance_required"
+TIMESTAMP = "timestamp"
+TIMESTAMP_FORMAT = "%d/%m/%Y %H:%M"  # Day-first, e.g. "13/1/2025 14:05"
+MACHINE_ID = "machine_id"
 SENSORS = ("temperature", "vibration", "humidity", "pressure", "energy_consumption")
-DERIVED = ("machine_status", "anomaly_flag", "predicted_remaining_life", "failure_type", "downtime_risk")
+
+# Columns derived from the target or recorded after a failure. They leak the label, so they are
+# only used by the "all" feature set for comparison.
+NUMERIC_DERIVED = ("machine_status", "anomaly_flag", "predicted_remaining_life", "downtime_risk")
+CATEGORICAL_DERIVED = ("failure_type",)
+DERIVED = (*NUMERIC_DERIVED, *CATEGORICAL_DERIVED)
+
+# The only column allowed to have missing values (about 14%, imputed in src.features)
+NULLABLE = ("temperature",)
 
 
-def load_readings(path: Path = DEFAULT_INPUT) -> pd.DataFrame:
-    """Read the source CSV and parse day-first timestamps."""
+def load_readings(path: Path = DEFAULT_INPUT, target: str = TARGET) -> pd.DataFrame:
+    """Read the raw CSV, convert column types and validate the result.
+
+    Raises ``FileNotFoundError`` if the file does not exist and ``ValueError`` if columns are
+    missing, values cannot be converted, unexpected values are missing or the target is not binary.
+    """
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Raw data not found: {path}")
+
     readings = pd.read_csv(path)
-    required = {"timestamp", "machine_id", TARGET, *SENSORS, *DERIVED}
-    missing = required.difference(readings.columns)
-    if missing:
-        raise ValueError(f"Missing CSV columns: {', '.join(sorted(missing))}")
-
-    readings["timestamp"] = pd.to_datetime(
-        readings["timestamp"], format="%d/%m/%Y %H:%M"
-    )
-    numeric_columns = (*SENSORS, "machine_id", TARGET, *DERIVED)
-    for column in numeric_columns:
-        if column != "failure_type":
-            readings[column] = pd.to_numeric(readings[column])
-    required_values = required - {"temperature"}
-    if readings.loc[:, sorted(required_values)].isna().any().any():
-        raise ValueError("Only temperature may contain missing values.")
-    if set(readings[TARGET].unique()) != {0, 1}:
-        raise ValueError(f"{TARGET} must contain both labels 0 and 1.")
+    required = (TIMESTAMP, MACHINE_ID, target, *SENSORS, *DERIVED)
+    _check_columns(readings, required)
+    readings = _convert_types(readings, numeric=(MACHINE_ID, target, *SENSORS, *NUMERIC_DERIVED))
+    _check_missing_values(readings, required)
+    _check_binary_target(readings, target)
     return readings
+
+
+def _check_columns(readings: pd.DataFrame, required: tuple[str, ...]) -> None:
+    """Raise if any ``required`` column is absent."""
+    missing = sorted(set(required) - set(readings.columns))
+    if missing:
+        raise ValueError(f"Missing CSV columns: {', '.join(missing)}")
+
+
+def _convert_types(readings: pd.DataFrame, numeric: tuple[str, ...]) -> pd.DataFrame:
+    """Parse timestamps and make sure the ``numeric`` columns hold numbers."""
+    readings = readings.copy()
+    readings[TIMESTAMP] = pd.to_datetime(readings[TIMESTAMP], format=TIMESTAMP_FORMAT)
+    for column in numeric:
+        readings[column] = pd.to_numeric(readings[column])
+    return readings
+
+
+def _check_missing_values(readings: pd.DataFrame, required: tuple[str, ...]) -> None:
+    """Raise if a column other than those in ``NULLABLE`` has missing values."""
+    must_be_complete = [column for column in required if column not in NULLABLE]
+    incomplete = [column for column in must_be_complete if readings[column].isna().any()]
+    if incomplete:
+        raise ValueError(
+            f"Only {', '.join(NULLABLE)} may contain missing values; "
+            f"also missing in: {', '.join(incomplete)}"
+        )
+
+
+def _check_binary_target(readings: pd.DataFrame, target: str) -> None:
+    """Raise unless ``target`` contains exactly the labels 0 and 1."""
+    labels = set(readings[target].unique())
+    if labels != {0, 1}:
+        raise ValueError(f"{target} must contain both labels 0 and 1; found {sorted(labels)}.")
