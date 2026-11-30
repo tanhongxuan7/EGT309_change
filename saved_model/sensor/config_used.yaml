@@ -81,7 +81,7 @@ models:
       - 0.0
       - 1.0
 evaluation:
-  threshold: 0.5
+  threshold: 0.41
   primary_metric: recall
   save_plots: true
   permutation_importance:

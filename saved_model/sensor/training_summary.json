@@ -41,11 +41,11 @@
       },
       "pr_auc": {
         "mean": 0.6155486971788114,
-        "std": 0.009789985486017703
+        "std": 0.00978998548601769
       }
     },
-    "training_seconds": 2.69,
-    "trained_at": "2026-11-27T13:25:40+00:00"
+    "training_seconds": 8.69,
+    "trained_at": "2026-11-30T07:41:15+00:00"
   },
   {
     "name": "random_forest",
@@ -67,7 +67,7 @@
       "max_depth": 6
     },
     "cv_scoring": "average_precision",
-    "cv_score": 0.6142911350791428,
+    "cv_score": 0.6142911350791427,
     "cv_metrics": {
       "accuracy": {
         "mean": 0.8814875000000001,
@@ -90,12 +90,12 @@
         "std": 0.008354105460815664
       },
       "pr_auc": {
-        "mean": 0.6142911350791428,
-        "std": 0.011552890420613986
+        "mean": 0.6142911350791427,
+        "std": 0.011552890420614036
       }
     },
-    "training_seconds": 55.86,
-    "trained_at": "2026-11-27T13:26:36+00:00"
+    "training_seconds": 114.96,
+    "trained_at": "2026-11-30T07:43:10+00:00"
   },
   {
     "name": "hist_gradient_boosting",
@@ -142,10 +142,10 @@
       },
       "pr_auc": {
         "mean": 0.6127925737061901,
-        "std": 0.010785176998585005
+        "std": 0.010785176998585012
       }
     },
-    "training_seconds": 18.29,
-    "trained_at": "2026-11-27T13:26:54+00:00"
+    "training_seconds": 69.25,
+    "trained_at": "2026-11-30T07:44:20+00:00"
   }
 ]
