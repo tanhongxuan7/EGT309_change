@@ -1,16 +1,9 @@
-Week 6: 
-1. EDA
-2. Containerize EDA
-3. Containerize src folder 
-4. Update Readme file 
-
 Week 7:
-1. jayho - src file: 
-src or sub-folders – contains .py files that:
-• [x] Ingests data (src/ingest.py)
-• [x] Performs data cleaning and feature engineering (src/features.py)
-• [x] Exports stratified training and test data (src/prepare_data.py)
+Update data pipline in Readme
+Update model justification(Readme)
+GenA! use declaration
+Muse or GrokBot in the containerize env
 
-• Trains models (not yet )
-• Evaluates models (not yet)
-it may also contain other files such as configuration files ? (not yet) 
+
+Shane:
+EDA summary and concise

@@ -81,12 +81,12 @@ models:
       - 0.0
       - 1.0
 evaluation:
-  threshold: 0.5
+  threshold: 0.35
   primary_metric: recall
   save_plots: true
   permutation_importance:
     enabled: true
     n_repeats: 5
     scoring: average_precision
-    max_samples: 5000
+    max_samples: 10000
     n_jobs: -1
