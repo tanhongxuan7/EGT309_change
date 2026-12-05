@@ -31,6 +31,7 @@ Each member must write at least one `.py` file for the code-quality assessment.
 | `src/plots.py` | TODO | Model-comparison charts |
 | `src/tables.py` | TODO | Formats result tables for terminal output |
 | `run.sh` | TODO | Runs the full pipeline end to end |
+| `agent/*.py` | Written with AI assistance (Claude Code) – declare in the GenAI Use Declaration | Optional pipeline assistant: runs the pipeline and shows the results; not part of `src/` |
 
 ## 2. Problem statement (summary)
 
@@ -47,7 +48,18 @@ contribute most to the target must be identified.
 │   └── proj_machine_readings.csv   # raw dataset (100,000 rows, 13 columns)
 ├── eda.ipynb                       # Task 1 – exploratory data analysis
 ├── README.md
-├── requirements.txt                # Python dependencies
+├── requirements.txt                # Python dependencies of the pipeline and notebook
+├── requirements-agent.txt          # requirements.txt + the Anthropic and Ollama SDKs for the chat mode
+├── agent/                          # Optional pipeline assistant (section 6): runs src/ and shows results
+│   ├── pipeline_tools.py           # Runs each pipeline step as a subprocess
+│   ├── report.py                   # Formats metrics, tuned params and top features as tables
+│   ├── llm_tools.py                # Tools and instructions shared by both chat backends
+│   ├── code_tools.py               # Read-only access to the project's source files for the chat
+│   ├── claude_agent.py             # Chat backend: Claude API (paid)
+│   ├── ollama_agent.py             # Chat backend: local model through Ollama (free)
+│   └── __main__.py                 # python -m agent [chat] | run | results | ask
+├── Dockerfile, docker-compose.yml  # Containers for the pipeline, the assistant and Jupyter
+├── .env.example                    # Template for the assistant's settings (copy to .env)
 ├── src/
 │   ├── ingest.py                   # Load and validate the raw CSV
 │   ├── features.py                 # Cleaning and feature engineering
@@ -140,8 +152,15 @@ so the cross-validation folds share that median. The effect is negligible here (
 
 ## 6. Docker
 
-One image ([Dockerfile](Dockerfile)) is used both to run the pipeline and as the development environment.
-Requires Docker Desktop (or Docker Engine with the Compose plugin). Run all commands from the repository root.
+One image ([Dockerfile](Dockerfile)) is used to run the pipeline, to run the pipeline assistant and as the
+development environment. Requires Docker Desktop (or Docker Engine with the Compose plugin). Run all commands from
+the repository root.
+
+**Quick start** – run everything and see the model results in one command (no API key needed):
+
+```powershell
+docker compose run --rm --build agent run
+```
 
 ### Run the pipeline (one container per stage, in order)
 
@@ -176,6 +195,51 @@ docker build -t egt309 .
 docker run --rm -v "${PWD}/saved_model:/app/saved_model" -v "${PWD}/reports:/app/reports" egt309
 docker run --rm egt309 sensor --set tuning.enabled=false    # arguments are passed to run.sh
 ```
+
+### Pipeline assistant (run everything and display the results)
+
+The `agent` service runs the same three steps in one container and then prints the results as tables: test-set
+metrics, confusion counts, tuned hyperparameters with CV scores, the top 3 features per model and the plot files.
+It only calls `python -m src.<step>`, so it always matches the real pipeline. Outputs are written to the same
+host folders as above.
+
+```powershell
+docker compose run --rm agent run                                    # full pipeline + results
+docker compose run --rm agent run --set tuning.enabled=false         # quick run without tuning
+docker compose run --rm agent run --feature-set all                  # leaky "all" feature set (comparison)
+docker compose run --rm agent results                                # show the last results, run nothing
+```
+
+**Chat mode (optional).** Chat with an LLM about the project. It can run the pipeline ("run the pipeline
+without tuning", "re-evaluate with threshold 0.3"), explain the results ("which features matter most?") and
+answer questions about the code ("how does train.py tune the models?", "where is the threshold applied?"). It
+reads the source files but cannot change them, and it cannot read `.env`, the data or the saved models. The exact
+result tables are always printed, so the numbers come from the saved reports, not from the model.
+
+| Backend | Cost | Setup |
+|---------|------|-------|
+| `ollama` (default) | Free, runs on your PC | Install [Ollama](https://ollama.com), run `ollama pull qwen3:8b` and keep the Ollama app running. Needs about 10 GB of GPU memory (5.2 GB model + a 32K-token context); with less it runs partly on the CPU, slower. |
+| `claude` (backup) | Paid per use (cents per chat) | An [Anthropic API key](https://platform.claude.com) in `ANTHROPIC_API_KEY`. More reliable at choosing tools and explaining code. |
+
+Copy `.env.example` to `.env` (git and Docker ignore `.env`) and put the API key there if you want the backup. The
+chat starts with the local model. If that fails (Ollama not running, model not downloaded, out of memory) and a key
+is set, the same question is sent to Claude, which continues the conversation. In the chat, type `/claude` to
+switch to Claude by hand (e.g. when the local answer is not good enough) and `/local` to switch back.
+`AGENT_BACKEND=claude` makes Claude the default; `AGENT_FALLBACK=none` turns the backup off.
+
+```powershell
+docker compose run --rm agent                                        # interactive chat; type 'exit' to quit
+docker compose run --rm agent chat --backend claude                  # use Claude for this session
+docker compose run --rm agent ask "Which model has the best recall?" # one question
+```
+
+The container reaches Ollama on the host at `http://host.docker.internal:11434`. If it cannot connect, set the
+Windows environment variable `OLLAMA_HOST=0.0.0.0` and restart the Ollama app so it accepts connections from
+Docker. Models: `OLLAMA_MODEL` (default `qwen3:8b`; it must support tool calling) and `CLAUDE_MODEL` (default
+`claude-opus-5-5`; `claude-haiku-5-5` costs less).
+
+Without Docker: `pip install -r requirements-agent.txt`, then `python -m agent` (chat), `python -m agent run` and
+so on. Local runs read `.env` too.
 
 ### Development environment (Jupyter)
 

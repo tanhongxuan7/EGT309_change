@@ -1,5 +1,6 @@
-# One image for both uses:
+# One image for every use:
 #   - Pipeline (deployment): the default command runs prepare_data -> train -> evaluate via run.sh
+#   - Pipeline assistant: `python -m agent ...` runs the pipeline and shows the results (see docker-compose.yml)
 #   - Development: override the command to start Jupyter for eda.ipynb (see docker-compose.yml)
 FROM python:3.12-slim
 
@@ -9,12 +10,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install dependencies first so this layer stays cached when only the code changes
-COPY requirements.txt .
+# Install dependencies first so these layers stay cached when only the code changes.
+# Pipeline dependencies and the assistant's extra dependency are separate layers.
+COPY requirements.txt requirements-agent.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements-agent.txt
 
-# Pipeline code, raw dataset and notebook
+# Pipeline code, pipeline assistant, raw dataset and notebook
 COPY src/ ./src/
+COPY agent/ ./agent/
 COPY data/proj_machine_readings.csv ./data/
 COPY eda.ipynb run.sh ./
 

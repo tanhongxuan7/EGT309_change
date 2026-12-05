@@ -1,4 +1,4 @@
-# Keep the build context small: only requirements.txt, src/, the raw CSV, eda.ipynb and run.sh are needed
+# Keep the build context small: only the requirements files, src/, agent/, the raw CSV, eda.ipynb and run.sh are needed
 .git
 .gitignore
 .venv
@@ -16,3 +16,6 @@ reports
 ProjectData
 *.docx
 todolist.txt
+
+# Local secrets must never be sent to the Docker build
+.env

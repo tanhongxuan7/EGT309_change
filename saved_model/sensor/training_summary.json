@@ -44,8 +44,8 @@
         "std": 0.009789985486017703
       }
     },
-    "training_seconds": 2.69,
-    "trained_at": "2026-11-27T13:25:40+00:00"
+    "training_seconds": 3.21,
+    "trained_at": "2026-12-05T12:19:07+00:00"
   },
   {
     "name": "random_forest",
@@ -94,8 +94,8 @@
         "std": 0.011552890420613986
       }
     },
-    "training_seconds": 55.86,
-    "trained_at": "2026-11-27T13:26:36+00:00"
+    "training_seconds": 62.15,
+    "trained_at": "2026-12-05T12:20:09+00:00"
   },
   {
     "name": "hist_gradient_boosting",
@@ -145,7 +145,7 @@
         "std": 0.010785176998585005
       }
     },
-    "training_seconds": 18.29,
-    "trained_at": "2026-11-27T13:26:54+00:00"
+    "training_seconds": 20.39,
+    "trained_at": "2026-12-05T12:20:29+00:00"
   }
 ]

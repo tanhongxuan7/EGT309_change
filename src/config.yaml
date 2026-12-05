@@ -77,7 +77,7 @@ models:
       l2_regularization: [0.0, 1.0]
 
 evaluation:
-  threshold: 0.5                      # Probability at or above which a reading is flagged for maintenance
+  threshold: 0.35                      # Probability at or above which a reading is flagged for maintenance
   primary_metric: recall              # Ranks models in the summary: accuracy, precision, recall, f1, roc_auc or pr_auc
   save_plots: true
   permutation_importance:

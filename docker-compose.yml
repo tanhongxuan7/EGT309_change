@@ -12,6 +12,13 @@
 #   FEATURE_SET=all docker compose up              # "all" feature set (Git Bash / Linux)
 #   docker compose run --rm --no-deps evaluate --set evaluation.threshold=0.3   # one stage only
 #   docker compose --profile dev up notebook       # Jupyter for eda.ipynb at http://127.0.0.1:8888
+#
+# Pipeline assistant (agent/), one container that runs all steps and shows the model results:
+#   docker compose run --rm agent run              # run the pipeline, then print the results (no API key)
+#   docker compose run --rm agent results          # print the results of the last run (no API key)
+#   docker compose run --rm agent                  # chat with the free local model (Ollama on the host);
+#                                                  # falls back to the Claude API if a key is set in .env
+#   docker compose run --rm agent chat --backend claude   # chat with the Claude API (paid)
 
 x-pipeline: &pipeline
   build: .
@@ -43,6 +50,24 @@ services:
     depends_on:
       train:
         condition: service_completed_successfully
+
+  # Pipeline assistant (only started when named, e.g. `docker compose run --rm agent run`)
+  agent:
+    <<: *pipeline
+    profiles: ["agent"]
+    environment:
+      AGENT_BACKEND: ${AGENT_BACKEND:-ollama}      # ollama (local model, free) or claude (API, paid)
+      AGENT_FALLBACK: ${AGENT_FALLBACK:-claude}    # Backup when the local model fails: claude or none
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}    # From the shell or a .env file; never baked into the image
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-opus-5-5}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}   # Ollama running on the host PC
+    extra_hosts:
+      - "host.docker.internal:host-gateway"        # Makes the host name work on Linux too
+    stdin_open: true                               # Interactive chat
+    tty: true
+    entrypoint: ["python", "-m", "agent"]
+    command: ["chat"]
 
   # Development environment (only started with --profile dev)
   notebook:
