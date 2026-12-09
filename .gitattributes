@@ -1,2 +1,0 @@
-# Shell scripts must keep Unix line endings or they fail inside Linux containers
-*.sh text eol=lf
