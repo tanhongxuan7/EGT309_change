@@ -1,13 +1,3 @@
-# Configuration for every pipeline step: data preparation (src/prepare_data.py),
-# model training (src/train.py) and evaluation (src/evaluate.py).
-#
-# - Relative paths are resolved from the project root.
-# - Any value can be overridden from the command line without editing this file, e.g.
-#     python -m src.prepare_data --set preparation.test_size=0.25
-#     python -m src.train --set models.random_forest.params.n_estimators=500
-#     python -m src.train --set tuning.enabled=false
-#     python -m src.evaluate --set evaluation.threshold=0.3
-
 seed: 42                              # Used for the train/test split, CV shuffling, random search and model random_state
 
 data:
@@ -15,18 +5,10 @@ data:
   prepared_dir: data/prepared         # Output folder of src.prepare_data (cleaned train.csv / test.csv per feature set)
   target: maintenance_required
 
-# Data preparation (src.prepare_data): ingest -> stratified split -> feature engineering.
-preparation:
-  raw_csv: data/proj_machine_readings.csv
-  test_size: 0.2                      # Fraction of rows held out for evaluation (stratified on the target)
-  temperature_threshold: 90.0         # deg C; creates feature temp_above_<value>. EDA: maintenance rate is 100% above 90
-  vibration_threshold: 80.0           # mm/s (absolute value); creates vibration_above_<value>. EDA: 100% above 80
-
 output:
   model_dir: saved_model              # Trained models are saved to <model_dir>/<feature_set>/<model_name>.joblib
   report_dir: reports                 # Metrics, feature importance and plots go to <report_dir>/<feature_set>/
 
-# Hyperparameter tuning, applied to every model that has a non-empty search_space.
 tuning:
   enabled: true
   method: random                      # "grid" (GridSearchCV) or "random" (RandomizedSearchCV)
@@ -35,9 +17,6 @@ tuning:
   scoring: average_precision          # PR-AUC: threshold-free and robust to the 4:1 class imbalance
   n_jobs: -1                          # -1 = use all CPU cores
 
-# Models to train. To add a model, add an entry with the full import path of any scikit-learn
-# compatible classifier. "params" are fixed hyperparameters; "search_space" lists the values tried
-# during tuning (parameter names as in the estimator, no "model__" prefix needed).
 models:
   logistic_regression:
     enabled: true
@@ -48,14 +27,3 @@ models:
       max_iter: 1000
     search_space:
       C: [0.001, 0.01, 0.1, 1.0, 10.0]
-
-evaluation:
-  threshold: 0.35                      # Probability at or above which a reading is flagged for maintenance
-  primary_metric: recall              # Ranks models in the summary: accuracy, precision, recall, f1, roc_auc or pr_auc
-  save_plots: true
-  permutation_importance:
-    enabled: true
-    n_repeats: 5
-    scoring: average_precision
-    max_samples: 5000                 # Stratified test subsample to keep it fast; null = use the full test set
-    n_jobs: -1                        # -1 = use all CPU cores
