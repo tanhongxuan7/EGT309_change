@@ -1,16 +1,18 @@
 # EGT309 Project – Predictive Maintenance (`maintenance_required`)
 
-> **Status:** Task 1 (EDA), data preparation and the model training/evaluation pipeline are complete.
-> Model-choice and metric justifications (sections 9–10) are pending.
+> **Status:** Task 1 (EDA), Task 2 (model training, evaluation and comparison) and the containerised
+> pipeline are complete. Three models (Logistic Regression, Random Forest, Histogram Gradient Boosting)
+> are tuned on `average_precision` (PR-AUC) and evaluated at a decision threshold of 0.35 (see sections
+> 9–10).
 
 ## 1. Group information
 
 | | |
 |---|---|
-| **Group Change** | TODO |
-| **Tham Hon Shane** | TODO – name |
-| **Khoo Jayho** | TODO – name |
-| **https://github.com/tanhongxuan7/EGT309_change** | TODO – public repo link |
+| **Group Change** |
+| **Tham Hon Shane** |
+| **Khoo Jayho** |
+| **https://github.com/tanhongxuan7/EGT309_change** |
 
 ### Who wrote which file
 
@@ -18,19 +20,19 @@ Each member must write at least one `.py` file for the code-quality assessment.
 
 | File | Author | Description |
 |------|--------|-------------|
-| `eda.ipynb` | TODO | Task 1 exploratory data analysis |
-| `src/ingest.py` | Khoo Jayho (Week 7) | CSV ingestion and validation |
-| `src/features.py` | Khoo Jayho (Week 7) | Data cleaning and feature engineering |
-| `src/prepare_data.py` | Khoo Jayho (Week 7) | Training/test split and CSV export |
-| `src/config.yaml` | TODO | Data split, feature thresholds, hyperparameters, search spaces, paths and evaluation settings |
-| `src/config.py` | TODO | Loads and validates the YAML config; shared command-line options |
-| `src/model_factory.py` | TODO | Builds model pipelines and grid/random searches from the config |
-| `src/artifacts.py` | TODO | Loads the prepared splits; saves and loads trained models |
-| `src/train.py` | TODO | Tunes, trains and saves each configured model |
-| `src/evaluate.py` | TODO | Test-set metrics, confusion matrices and permutation feature importance |
-| `src/plots.py` | TODO | Model-comparison charts |
-| `src/tables.py` | TODO | Formats result tables for terminal output |
-| `run.sh` | TODO | Runs the full pipeline end to end |
+| `eda.ipynb` | Shane (Week 6) | Task 1 exploratory data analysis |
+| `src/ingest.py` | Jayho (Week 7) | CSV ingestion and validation |
+| `src/features.py` | Jayho (Week 7) | Data cleaning and feature engineering |
+| `src/prepare_data.py` | Jayho (Week 7) | Training/test split and CSV export |
+| `src/config.yaml` | Jayho (Week 7) | Data split, feature thresholds, hyperparameters, search spaces, paths and evaluation settings |
+| `src/config.py` | Jayho (Week 7) | Loads and validates the YAML config; shared command-line options |
+| `src/model_factory.py` | Shane (Week 7) | Builds model pipelines and grid/random searches from the config |
+| `src/artifacts.py` | Shane (Week 7) | Loads the prepared splits; saves and loads trained models |
+| `src/train.py` | Shane (Week 6) | Tunes, trains and saves each configured model |
+| `src/evaluate.py` | Shane (Week 6) | Test-set metrics, confusion matrices and permutation feature importance |
+| `src/plots.py` | Shane (Week 7) | Model-comparison charts |
+| `src/tables.py` | Shane (Week 7) | Formats result tables for terminal output |
+| `run.sh` | Shane (Week 7) | Runs the full pipeline end to end |
 | `agent/*.py` | Written with AI assistance (Claude Code) – declare in the GenAI Use Declaration | Optional pipeline assistant: runs the pipeline and shows the results; not part of `src/` |
 
 ## 2. Problem statement (summary)
@@ -73,7 +75,13 @@ contribute most to the target must be identified.
 │   ├── plots.py                    # Comparison charts
 │   └── tables.py                   # Terminal tables (training score matrix)
 ├── saved_model/<feature_set>/      # Trained models (.joblib), training_summary.json, config_used.yaml
-├── reports/<feature_set>/          # metrics.csv/json, feature_importance.csv, plots
+├── reports/<feature_set>/          # metrics.csv/json, feature_importance.csv, plots, model_plots/
+├── scripts/                        # Standalone helper scripts (not part of the pipeline)
+│   ├── visualize_models.py         # Per-model plots: LR coefficients, RF tree + Gini importance, HGB learning curve
+│   └── draw_architecture.py        # Renders docs/architecture.png
+├── docs/
+│   ├── architecture.mmd            # Mermaid source for the architecture diagram
+│   └── architecture.png            # Rendered architecture diagram
 └── run.sh                          # Runs the pipeline end to end
 ```
 
@@ -300,22 +308,92 @@ for comparison only.
 
 ## 9. Choice of models
 
-**TODO (Task 2).** Recommendations from the EDA:
+Three models span a deliberate complexity spectrum (linear → bagged ensemble → boosted ensemble) so a
+simple baseline sets the floor and the tree ensembles exploit the threshold structure found in the EDA.
+All three share the same stratified train/test split, stratified 5-fold CV and `class_weight="balanced"`
+so the comparison is like-for-like.
 
-- The relationships are threshold-shaped (step changes at 90 °C and 80 mm/s), which favours **tree-based models**
-  (e.g. Random Forest, Gradient Boosting such as `HistGradientBoostingClassifier`, which also handles missing
-  values natively).
-- **Logistic Regression** (with standard scaling and the threshold features) as an interpretable baseline.
-- Use a **stratified** train/test split and stratified cross-validation (19.7% positive class; no time
-  dependence, so a random split is appropriate).
-- Hyperparameter tuning method and justification: TODO.
+| Model | Why it fits this problem |
+|-------|--------------------------|
+| **Logistic Regression** (`sklearn.linear_model.LogisticRegression`) | Interpretable baseline. With `StandardScaler` and the engineered `temp_above_90` / `vibration_above_80` features, the linear decision surface can already exploit the two dominant step effects. If a tree ensemble cannot beat this, the added complexity is not worth it. |
+| **Random Forest** (`sklearn.ensemble.RandomForestClassifier`) | Discovers thresholds automatically, is insensitive to feature scale and robust to noisy / uninformative features (humidity, pressure, energy consumption all have ρ ≈ 0 with the target). Bagging 200 trees reduces variance on the random sensor readings. |
+| **Histogram Gradient Boosting** (`sklearn.ensemble.HistGradientBoostingClassifier`) | Same native support for threshold splits plus sequential boosting to focus on hard borderline cases. Handles missing values natively (a backup to the median imputation) and supports L2 regularisation and early stopping, which matter here because ~45% of positives come only from the failure state, giving a soft recall ceiling. |
 
-## 10. Evaluation metrics
+### Hyperparameter tuning
 
-**TODO (Task 2)** – final choice and results. Recommendation from the EDA:
+- **Method:** `RandomizedSearchCV` with `n_iter=10` (configurable in `tuning` in `src/config.yaml`).
+  `GridSearchCV` is available via `--set tuning.method=grid`. Random search is preferred because the
+  tree search spaces have 48–54 combinations each and the gain from exhaustive search over 10
+  stratified samples is small compared with the extra runtime.
+- **Cross-validation:** stratified 5-fold, so the ~19.7% positive rate is preserved in every fold.
+- **Scoring:** `average_precision` (PR-AUC) — threshold-free and robust to the 4 : 1 class imbalance.
+- **Search spaces** (`search_space` in `src/config.yaml`):
+  - Logistic Regression — `C ∈ {0.001, 0.01, 0.1, 1.0, 10.0}` (regularisation strength)
+  - Random Forest — `max_depth ∈ {6, 10, 16, null}`, `min_samples_leaf ∈ {1, 5, 20, 50}`,
+    `max_features ∈ {sqrt, 0.5, 1.0}`
+  - Hist Gradient Boosting — `learning_rate ∈ {0.03, 0.1, 0.3}`,
+    `max_leaf_nodes ∈ {15, 31, 63}`, `min_samples_leaf ∈ {20, 50, 100}`,
+    `l2_regularization ∈ {0.0, 1.0}`
+- **Best parameters selected** (from `saved_model/sensor/training_summary.json`):
+  Logistic Regression `C=0.001`; Random Forest `max_depth=6, min_samples_leaf=1, max_features=0.5`;
+  Hist Gradient Boosting `learning_rate=0.03, max_leaf_nodes=31, min_samples_leaf=100,
+  l2_regularization=0.0`.
 
-- **Recall** on the "maintenance required" class is the priority, because a missed case means unscheduled
-  downtime.
-- Report it together with **precision**, **F1**, **PR-AUC** and the **confusion matrix**, so the false-alert rate
-  for the maintenance team is visible too.
-- Do **not** rely on accuracy because of the class imbalance.
+## 10. Evaluation metrics and results
+
+### Why these metrics
+
+- **Recall** on the "maintenance required" class is the primary metric: a missed case means unscheduled
+  downtime, which is more costly than a false alert.
+- **Precision**, **F1** and the **confusion matrix** make the false-alert rate for the maintenance team
+  visible alongside recall.
+- **PR-AUC** is the threshold-free view used for tuning, because accuracy is misleading at a 4 : 1
+  imbalance (always predicting "no" scores 80.3% accuracy).
+- **ROC-AUC** is reported for comparability but trusted less than PR-AUC on imbalanced data.
+
+### Test-set results (threshold = 0.35, sensor feature set)
+
+From [reports/sensor/metrics.json](reports/sensor/metrics.json):
+
+| Model | Recall | Precision | F1 | PR-AUC | ROC-AUC | Accuracy | TP / FP / FN / TN |
+|-------|-------:|---------:|----:|------:|-------:|--------:|------------------:|
+| **Logistic Regression** | **0.918** | 0.210 | 0.342 | 0.609 | 0.719 | 0.304 | 3614 / 13596 / 325 / 2465 |
+| Random Forest           | 0.898 | 0.213 | 0.344 | 0.611 | 0.723 | 0.325 | 3536 / 13092 / 403 / 2969 |
+| Hist Gradient Boosting  | 0.776 | **0.241** | **0.368** | 0.607 | 0.716 | **0.474** | 3058 / 9641 / 881 / 6420 |
+
+- **Logistic Regression wins on recall (91.8%)** — it catches the most maintenance cases, which matches
+  the stated priority, at the cost of the highest false-alert rate.
+- **Hist Gradient Boosting wins on precision, F1 and accuracy** — pick it if false alerts are more costly
+  than the small drop in recall.
+- All three models have almost identical PR-AUC (≈ 0.61), which means the ranking of probabilities is
+  very similar; the differences in the table above come from how each model places the threshold-0.35
+  cut-off, not from the underlying signal.
+
+### Feature importance (permutation on PR-AUC)
+
+From [reports/sensor/feature_importance.csv](reports/sensor/feature_importance.csv) — the engineered
+threshold features dominate every model, confirming the EDA finding that temperature > 90 °C and
+|vibration| > 80 mm/s are the two switches that drive maintenance events:
+
+| Model | Top 3 features |
+|-------|----------------|
+| Logistic Regression | `temp_above_90` (0.297), `vibration_above_80` (0.126), `temperature_missing` (0.024) |
+| Random Forest | `temperature` (0.107), `temp_above_90` (0.065), `vibration` (0.027) |
+| Hist Gradient Boosting | `temp_above_90` (0.351), `vibration_above_80` (0.085), `temperature_missing` (0.018) |
+
+`humidity`, `pressure` and `energy_consumption` have importance scores within one standard deviation of
+zero in every model, matching the EDA (no bivariate signal).
+
+### Plots
+
+- [reports/sensor/confusion_matrices.png](reports/sensor/confusion_matrices.png) — side-by-side confusion
+  matrices (comparison at the operating threshold)
+- [reports/sensor/precision_recall_curves.png](reports/sensor/precision_recall_curves.png) — PR curves,
+  threshold-free comparison with the no-skill baseline
+- [reports/sensor/feature_importance.png](reports/sensor/feature_importance.png) — permutation importance
+  bar charts per model
+- [reports/sensor/model_plots/](reports/sensor/model_plots/) — model-specific plots generated by
+  `python scripts/visualize_models.py` (logistic coefficients, one Random Forest tree, Random Forest
+  built-in importance, Hist Gradient Boosting learning curve)
+- [docs/architecture.png](docs/architecture.png) — overall system architecture diagram (generated by
+  `python scripts/draw_architecture.py`; source: [docs/architecture.mmd](docs/architecture.mmd))
