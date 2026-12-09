@@ -38,7 +38,19 @@ tuning:
 # Models to train. To add a model, add an entry with the full import path of any scikit-learn
 # compatible classifier. "params" are fixed hyperparameters; "search_space" lists the values tried
 # during tuning (parameter names as in the estimator, no "model__" prefix needed).
-models: {}
+models:
+  random_forest:
+    enabled: true
+    estimator: sklearn.ensemble.RandomForestClassifier
+    scale_features: false             # Trees are insensitive to feature scale
+    params:
+      n_estimators: 200
+      class_weight: balanced
+      n_jobs: -1
+    search_space:
+      max_depth: [6, 10, 16, null]    # null = grow until leaves are pure
+      min_samples_leaf: [1, 5, 20, 50]
+      max_features: [sqrt, 0.5, 1.0]
 
 evaluation:
   threshold: 0.35                      # Probability at or above which a reading is flagged for maintenance
