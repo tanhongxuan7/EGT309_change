@@ -1,0 +1,9 @@
+Week 7:
+Update data pipline in Readme
+Update model justification(Readme)
+GenA! use declaration
+Muse or GrokBot in the containerize env
+
+
+Shane:
+EDA summary and concise
