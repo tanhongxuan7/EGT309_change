@@ -62,6 +62,20 @@ models:
       min_samples_leaf: [1, 5, 20, 50]
       max_features: [sqrt, 0.5, 1.0]
 
+  hist_gradient_boosting:
+    enabled: true
+    estimator: sklearn.ensemble.HistGradientBoostingClassifier
+    scale_features: false
+    params:
+      class_weight: balanced
+      max_iter: 300
+      early_stopping: true
+    search_space:
+      learning_rate: [0.03, 0.1, 0.3]
+      max_leaf_nodes: [15, 31, 63]
+      min_samples_leaf: [20, 50, 100]
+      l2_regularization: [0.0, 1.0]
+
 evaluation:
   threshold: 0.35                      # Probability at or above which a reading is flagged for maintenance
   primary_metric: recall              # Ranks models in the summary: accuracy, precision, recall, f1, roc_auc or pr_auc
