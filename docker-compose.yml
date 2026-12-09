@@ -1,0 +1,81 @@
+# Runs each pipeline stage in its own container, strictly in order:
+#
+#   prepare  (src.prepare_data: ingest -> clean -> feature engineering -> train/test split)
+#     -> train    (src.train: tune, fit and save every enabled model)
+#       -> evaluate (src.evaluate: test-set metrics, confusion matrices, feature importance)
+#
+# Each stage starts only after the previous one exits successfully, so a failure stops the chain.
+# Outputs are written to the host through bind mounts (data/prepared, saved_model, reports).
+#
+# Usage:
+#   docker compose up --build                      # full pipeline, "sensor" feature set
+#   FEATURE_SET=all docker compose up              # "all" feature set (Git Bash / Linux)
+#   docker compose run --rm --no-deps evaluate --set evaluation.threshold=0.3   # one stage only
+#   docker compose --profile dev up notebook       # Jupyter for eda.ipynb at http://127.0.0.1:8888
+#
+# Pipeline assistant (agent/), one container that runs all steps and shows the model results:
+#   docker compose run --rm agent run              # run the pipeline, then print the results (no API key)
+#   docker compose run --rm agent results          # print the results of the last run (no API key)
+#   docker compose run --rm agent                  # chat with the free local model (Ollama on the host);
+#                                                  # falls back to the Claude API if a key is set in .env
+#   docker compose run --rm agent chat --backend claude   # chat with the Claude API (paid)
+
+x-pipeline: &pipeline
+  build: .
+  image: egt309
+  volumes:
+    - ./data:/app/data                             # raw CSV in, data/prepared/ out
+    - ./saved_model:/app/saved_model               # trained models
+    - ./reports:/app/reports                       # metrics and plots
+    - ./src/config.yaml:/app/src/config.yaml:ro    # edit the config without rebuilding the image
+
+services:
+  prepare:
+    <<: *pipeline
+    entrypoint: ["python", "-m", "src.prepare_data", "--feature-set", "${FEATURE_SET:-sensor}"]
+    command: []
+
+  train:
+    <<: *pipeline
+    entrypoint: ["python", "-m", "src.train", "--feature-set", "${FEATURE_SET:-sensor}"]
+    command: []
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+
+  evaluate:
+    <<: *pipeline
+    entrypoint: ["python", "-m", "src.evaluate", "--feature-set", "${FEATURE_SET:-sensor}"]
+    command: []
+    depends_on:
+      train:
+        condition: service_completed_successfully
+
+  # Pipeline assistant (only started when named, e.g. `docker compose run --rm agent run`)
+  agent:
+    <<: *pipeline
+    profiles: ["agent"]
+    environment:
+      AGENT_BACKEND: ${AGENT_BACKEND:-ollama}      # ollama (local model, free) or claude (API, paid)
+      AGENT_FALLBACK: ${AGENT_FALLBACK:-claude}    # Backup when the local model fails: claude or none
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}    # From the shell or a .env file; never baked into the image
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-opus-5-5}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}   # Ollama running on the host PC
+    extra_hosts:
+      - "host.docker.internal:host-gateway"        # Makes the host name work on Linux too
+    stdin_open: true                               # Interactive chat
+    tty: true
+    entrypoint: ["python", "-m", "agent"]
+    command: ["chat"]
+
+  # Development environment (only started with --profile dev)
+  notebook:
+    <<: *pipeline
+    profiles: ["dev"]
+    volumes:
+      - .:/app                                     # live-edit the notebook and code from the host
+    ports:
+      - "127.0.0.1:8888:8888"
+    entrypoint: ["jupyter", "notebook", "--ip=0.0.0.0", "--port=8888", "--no-browser", "--allow-root"]
+    command: []
