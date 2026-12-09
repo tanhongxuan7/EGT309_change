@@ -21,7 +21,7 @@ from agent.code_tools import mentioned_files
 from agent.llm_tools import SYSTEM_PROMPT, build_tools
 from agent.pipeline_tools import PipelineRunner
 
-DEFAULT_MODEL = "qwen3:8b"
+DEFAULT_MODEL = "qwen3:4b"
 MAX_ITERATIONS = 10  # Upper bound on model calls per user message
 # Ollama's default context (4096 tokens) is too small for result tables and source files; beyond
 # it the oldest messages, including the instructions, are silently dropped. For qwen3:8b, 32K
