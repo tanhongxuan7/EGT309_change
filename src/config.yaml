@@ -49,6 +49,19 @@ models:
     search_space:
       C: [0.001, 0.01, 0.1, 1.0, 10.0]
 
+  random_forest:
+    enabled: true
+    estimator: sklearn.ensemble.RandomForestClassifier
+    scale_features: false             # Trees are insensitive to feature scale
+    params:
+      n_estimators: 200
+      class_weight: balanced
+      n_jobs: -1
+    search_space:
+      max_depth: [6, 10, 16, null]    # null = grow until leaves are pure
+      min_samples_leaf: [1, 5, 20, 50]
+      max_features: [sqrt, 0.5, 1.0]
+
 evaluation:
   threshold: 0.35                      # Probability at or above which a reading is flagged for maintenance
   primary_metric: recall              # Ranks models in the summary: accuracy, precision, recall, f1, roc_auc or pr_auc
