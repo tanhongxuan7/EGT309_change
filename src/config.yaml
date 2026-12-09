@@ -38,7 +38,16 @@ tuning:
 # Models to train. To add a model, add an entry with the full import path of any scikit-learn
 # compatible classifier. "params" are fixed hyperparameters; "search_space" lists the values tried
 # during tuning (parameter names as in the estimator, no "model__" prefix needed).
-models: {}
+models:
+  logistic_regression:
+    enabled: true
+    estimator: sklearn.linear_model.LogisticRegression
+    scale_features: true              # Standardise features first (needed for regularised linear models)
+    params:
+      class_weight: balanced          # Up-weights the minority "maintenance required" class
+      max_iter: 1000
+    search_space:
+      C: [0.001, 0.01, 0.1, 1.0, 10.0]
 
 evaluation:
   threshold: 0.35                      # Probability at or above which a reading is flagged for maintenance
