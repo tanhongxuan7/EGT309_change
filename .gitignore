@@ -14,3 +14,6 @@ venv/
 
 # Individual GenAI declarations contain personal details (name, admin no.) - submit via Brightspace, not GitHub
 GenAI_Use_Declaration_*.docx
+
+# Local secrets (API keys for the pipeline assistant)
+.env

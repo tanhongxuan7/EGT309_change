@@ -1,0 +1,5 @@
+# Optional pipeline assistant (agent/). Only the chat commands (python -m agent chat / ask) use these;
+# the pipeline itself only needs requirements.txt.
+-r requirements.txt
+anthropic==2.17.0   # --backend claude (Claude API, paid)
+ollama==0.6.5       # --backend ollama (local model, free)
