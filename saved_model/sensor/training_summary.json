@@ -1,0 +1,151 @@
+[
+  {
+    "name": "logistic_regression",
+    "estimator": "sklearn.linear_model.LogisticRegression",
+    "feature_set": "sensor",
+    "feature_columns": [
+      "temperature",
+      "vibration",
+      "humidity",
+      "pressure",
+      "energy_consumption",
+      "temperature_missing",
+      "temp_above_90",
+      "vibration_above_80"
+    ],
+    "best_params": {
+      "C": 0.001
+    },
+    "cv_scoring": "average_precision",
+    "cv_score": 0.6155486971788114,
+    "cv_metrics": {
+      "accuracy": {
+        "mean": 0.8832000000000001,
+        "std": 0.002087687117362181
+      },
+      "precision": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "recall": {
+        "mean": 0.4070320517054452,
+        "std": 0.010560552229074965
+      },
+      "f1": {
+        "mean": 0.5784888964288512,
+        "std": 0.010575758680498225
+      },
+      "roc_auc": {
+        "mean": 0.7230807769702395,
+        "std": 0.006552528587180633
+      },
+      "pr_auc": {
+        "mean": 0.6155486971788114,
+        "std": 0.009789985486017703
+      }
+    },
+    "training_seconds": 3.21,
+    "trained_at": "2026-12-05T12:19:07+00:00"
+  },
+  {
+    "name": "random_forest",
+    "estimator": "sklearn.ensemble.RandomForestClassifier",
+    "feature_set": "sensor",
+    "feature_columns": [
+      "temperature",
+      "vibration",
+      "humidity",
+      "pressure",
+      "energy_consumption",
+      "temperature_missing",
+      "temp_above_90",
+      "vibration_above_80"
+    ],
+    "best_params": {
+      "min_samples_leaf": 1,
+      "max_features": 0.5,
+      "max_depth": 6
+    },
+    "cv_scoring": "average_precision",
+    "cv_score": 0.6142911350791428,
+    "cv_metrics": {
+      "accuracy": {
+        "mean": 0.8814875000000001,
+        "std": 0.0025104158022128454
+      },
+      "precision": {
+        "mean": 0.975038313228759,
+        "std": 0.01417063462281959
+      },
+      "recall": {
+        "mean": 0.40887231432451543,
+        "std": 0.010431580556955849
+      },
+      "f1": {
+        "mean": 0.576054639116537,
+        "std": 0.01096146742311452
+      },
+      "roc_auc": {
+        "mean": 0.7214660998638343,
+        "std": 0.008354105460815664
+      },
+      "pr_auc": {
+        "mean": 0.6142911350791428,
+        "std": 0.011552890420613986
+      }
+    },
+    "training_seconds": 62.15,
+    "trained_at": "2026-12-05T12:20:09+00:00"
+  },
+  {
+    "name": "hist_gradient_boosting",
+    "estimator": "sklearn.ensemble.HistGradientBoostingClassifier",
+    "feature_set": "sensor",
+    "feature_columns": [
+      "temperature",
+      "vibration",
+      "humidity",
+      "pressure",
+      "energy_consumption",
+      "temperature_missing",
+      "temp_above_90",
+      "vibration_above_80"
+    ],
+    "best_params": {
+      "min_samples_leaf": 100,
+      "max_leaf_nodes": 31,
+      "learning_rate": 0.03,
+      "l2_regularization": 0.0
+    },
+    "cv_scoring": "average_precision",
+    "cv_score": 0.6127925737061901,
+    "cv_metrics": {
+      "accuracy": {
+        "mean": 0.87525,
+        "std": 0.0043942433933499775
+      },
+      "precision": {
+        "mean": 0.8945930800942274,
+        "std": 0.03423545582729386
+      },
+      "recall": {
+        "mean": 0.41629732000315745,
+        "std": 0.008926462990809299
+      },
+      "f1": {
+        "mean": 0.5680161359729763,
+        "std": 0.012574543637393548
+      },
+      "roc_auc": {
+        "mean": 0.7195828550080006,
+        "std": 0.00919412131238094
+      },
+      "pr_auc": {
+        "mean": 0.6127925737061901,
+        "std": 0.010785176998585005
+      }
+    },
+    "training_seconds": 20.39,
+    "trained_at": "2026-12-05T12:20:29+00:00"
+  }
+]
