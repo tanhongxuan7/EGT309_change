@@ -1,18 +1,17 @@
 # EGT309 Project – Predictive Maintenance (`maintenance_required`)
 
-> **Status:** Task 1 (EDA), Task 2 (model training, evaluation and comparison) and the containerised
-> pipeline are complete. Three models (Logistic Regression, Random Forest, Histogram Gradient Boosting)
-> are tuned on `average_precision` (PR-AUC) and evaluated at a decision threshold of 0.35 (see sections
-> 9–10).
+The project compares Logistic Regression, Random Forest and Histogram Gradient Boosting on the
+same sensor-based maintenance task. Models are tuned using average precision and compared at a
+shared score cutoff of 0.35. Logistic Regression has the highest recall at that cutoff. See the
+[model and tuning rationale](#9-choice-of-models-and-tuning) and [test results](#10-evaluation-metrics-and-results).
 
 ## 1. Group information
 
-| | |
+| Item | Details |
 |---|---|
-| **Group Change** |
-| **Tham Hon Shane** |
-| **Khoo Jayho** |
-| **https://github.com/tanhongxuan7/EGT309_change** |
+| Group | Change |
+| Members | Tham Hon Shane and Khoo Jayho |
+| Repository | [EGT309_change](https://github.com/tanhongxuan7/EGT309_change) |
 
 ### Who wrote which file
 
@@ -37,15 +36,18 @@ Each member must write at least one `.py` file for the code-quality assessment.
 
 ## 2. Problem statement (summary)
 
-Sensor readings from 50 machines are used to predict whether a machine is due for maintenance
-(`maintenance_required`: 0 = No, 1 = Yes), so that the maintenance team can be alerted before an
-unscheduled breakdown. At least three models must be built, evaluated and compared, and the features that
-contribute most to the target must be identified.
+The project uses 100,000 readings from 50 machines to predict whether a reading indicates a need for
+maintenance (`maintenance_required`: 0 = No, 1 = Yes). The goal is to help the maintenance team prioritise
+inspections and reduce unscheduled downtime. The assignment calls for exploratory data analysis, a
+comparison of at least three models and an analysis of which inputs contribute most to their predictions.
+See the [problem statement and data dictionary](ProjectData/Problem%20Statement.pdf) and the
+[project guidelines](ProjectData/Project%20Guidelines.pdf).
 
 ## 3. Project structure
 
 ```
 .
+├── ProjectData/                    # Assignment brief, guidelines, declaration template and source CSV copy
 ├── data/
 │   └── proj_machine_readings.csv   # raw dataset (100,000 rows, 13 columns)
 ├── eda.ipynb                       # Task 1 – exploratory data analysis
@@ -87,21 +89,25 @@ contribute most to the target must be identified.
 
 ## 4. How to run the EDA notebook
 
-Requires **Python 3.11 or newer** (tested with Python 3.12).
+Use **Python 3.12**, the version used for this project. Run the commands from the repository root.
 
-```bash
-# 1. Create and activate a virtual environment
+```powershell
 python -m venv .venv
-source .venv/bin/activate          # Windows (PowerShell): .venv\Scripts\Activate.ps1
-
-# 2. Install dependencies
-pip install -r requirements.txt
-
-# 3. Open the notebook (run from the project root so the relative path data/... resolves)
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 jupyter notebook eda.ipynb
 ```
 
-The notebook reads `data/proj_machine_readings.csv` and runs top to bottom in under a minute.
+On Bash:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+jupyter notebook eda.ipynb
+```
+
+Run the notebook cells in order. The notebook reads `data/proj_machine_readings.csv`.
 
 ## 5. How to run the pipeline
 
@@ -112,17 +118,22 @@ python -m src.prepare_data
 ```
 
 This reads `data/proj_machine_readings.csv` and writes `train.csv` and `test.csv` under
-`data/prepared/sensor/`. The default split is stratified 80/20 with seed 42. Each output includes
-`maintenance_required` as its final column. These settings come from the `seed`, `data` and
-`preparation` sections of [src/config.yaml](src/config.yaml) and can be overridden with `--set`:
+`data/prepared/sensor/`. The default stratified split uses seed 42 and produces 80,000 training rows
+and 20,000 test rows while preserving the maintenance rate in both splits. The transformer learns the
+temperature median from the training rows and applies the same preparation to both splits. Each output
+includes `maintenance_required` as its final column. The `seed`, `data` and `preparation` settings
+in [src/config.yaml](src/config.yaml) can be overridden with `--set`:
 
 ```powershell
 python -m src.prepare_data --set preparation.test_size=0.25 --set seed=7
 python -m src.prepare_data --set preparation.temperature_threshold=85   # creates temp_above_85
 ```
 
-If you change a feature threshold, retrain the models. `src.evaluate` stops with an error if a model
-was trained on different feature columns from the test data.
+If you change the input data, split settings or a feature threshold, regenerate the prepared data and
+retrain before evaluating. `src.evaluate` checks that the test data contains every feature required
+by the saved model. For a separate experiment, use the same `--set data.prepared_dir=...` across all
+three stages and the same `--set output.model_dir=...` for training and evaluation. Set
+`--set output.report_dir=...` during evaluation to keep its reports in their own directory.
 
 `--feature-set all` writes to `data/prepared/all/` and includes derived columns that leak the target.
 Use it only for comparison.
@@ -134,7 +145,8 @@ python -m src.train       # tune + train every enabled model, save to saved_mode
 python -m src.evaluate    # score them on the test set, write reports/sensor/
 ```
 
-Or run all three steps at once (Git Bash / Linux / Docker): `./run.sh` (or `./run.sh all`).
+On Git Bash or Linux, run all three steps with `bash run.sh` or `bash run.sh all` for the comparison
+feature set.
 
 All settings live in [src/config.yaml](src/config.yaml), which all three steps read: the data
 split and feature thresholds (`preparation`), fixed hyperparameters (`params`), tuning search spaces
@@ -150,13 +162,14 @@ python -m src.evaluate --set evaluation.threshold=0.3            # trade precisi
 python -m src.train --config my_experiment.yaml                  # use another config file
 ```
 
-To add a model, add an entry under `models:` with the import path of any scikit-learn classifier
-(e.g. `estimator: sklearn.tree.DecisionTreeClassifier`); no code changes are needed. Both scripts
+To add a model, add an entry under `models:` with the import path of a scikit-learn-compatible classifier
+that implements `predict_proba`, such as `sklearn.tree.DecisionTreeClassifier`. Both scripts
 validate the config before running and stop with a short error message on unknown keys, invalid
 values or missing input files. Run `python -m src.train --help` for every option.
 
-Note: the prepared CSVs already contain imputed temperatures (median from the whole training split),
-so the cross-validation folds share that median. The effect is negligible here (MCAR, 14% missing).
+The prepared CSVs contain temperatures imputed with a single median from the training split, so the
+cross-validation folds share that median. Logistic Regression's scaler is fitted separately within
+each fold as part of its model pipeline.
 
 ## 6. Docker
 
@@ -177,7 +190,7 @@ previous one finishes successfully:
 
 | Order | Service | Runs | Output (written to the host) |
 |-------|---------|------|------------------------------|
-| 1 | `prepare` | `python -m src.prepare_data` – ingest, clean, engineer features, split | `data/prepared/<feature_set>/` |
+| 1 | `prepare` | `python -m src.prepare_data` – ingest, split, clean and engineer features | `data/prepared/<feature_set>/` |
 | 2 | `train` | `python -m src.train` – tune, train and save every enabled model | `saved_model/<feature_set>/` |
 | 3 | `evaluate` | `python -m src.evaluate` – test-set metrics and plots | `reports/<feature_set>/` |
 
@@ -268,132 +281,159 @@ Full details, statistics and charts are in [eda.ipynb](eda.ipynb).
 |-------|----------|----------|
 | **Timestamps are day-first** (`D/M/YYYY H:MM`) | First component reaches 31, second only 3; month-first parsing fails on 50,400 rows | Parse with explicit format `%d/%m/%Y %H:%M` |
 | **6,703 (6.7%) negative `vibration` values** | Magnitudes match the positive values (KS test p ≈ 0.58); the anomaly label treats < -80 the same as > 80 | Sign error → use `abs(vibration)`; no rows dropped |
-| **14,000 (14%) missing `temperature`** | Missingness unrelated to the target, machine or any column (all tests non-significant after Bonferroni correction) → MCAR | Median imputation + `temperature_missing` indicator, fitted on the training split only |
-| **Outliers** in temperature / vibration | High-side outliers are 100% maintenance cases | Kept – they are real high-risk events |
+| **14,000 (14%) missing `temperature`** | The tests found no association with the target, machine or other columns after Bonferroni correction, consistent with missing completely at random (MCAR) | Record missingness with `temperature_missing` and fill gaps using the training median |
+| **Outliers** in temperature / vibration | High-side outliers are 100% maintenance cases | Kept because high readings carry maintenance information in this dataset |
 | `downtime_risk` | Equals `anomaly_flag` (ρ = 1.00) except 12 rows with 0.88–0.99 | Redundant – dropped |
 | `failure_type` | Non-Normal only when `machine_status = 2`; 1,956 failures are labelled "Normal" | Post-failure information – dropped |
 | Duplicates | None (every timestamp is unique; one reading per minute) | No action |
 
 ### Relationship with the target
 
-1. **Class imbalance:** 19.7% of readings need maintenance (≈ 4 : 1). Always predicting "no" scores 80.3%
-   accuracy, so accuracy is not a useful metric.
+1. **Class imbalance.** About 19.7% of readings need maintenance (≈ 4 : 1). Always predicting "no" gives
+   about 80.3% accuracy and zero recall.
 2. **Target leakage:** the target is exactly
    `anomaly_flag == 1 OR machine_status == 2 OR predicted_remaining_life < 20` (0 exceptions in 100,000 rows).
-3. **`anomaly_flag` is a threshold rule:** `temperature > 90 °C OR |vibration| > 80 mm/s`. Every anomaly also has a
-   `predicted_remaining_life` below 50 hours.
+3. **`anomaly_flag` closely follows a threshold rule.** The rule `temperature > 90 °C OR |vibration| > 80 mm/s`
+   has five discrepancies near the boundaries among the 86,000 rows with observed temperatures. Every
+   anomaly has a `predicted_remaining_life` below 50 hours.
 4. **Sensors:** `temperature` is the strongest sensor (rank-biserial r ≈ 0.34), then `vibration` (r ≈ 0.12), both
    with sharp step effects at 90 °C and 80 mm/s. **`humidity`, `pressure` and `energy_consumption` show no
    relationship** with the target (|r| < 0.01, mutual information ≈ 0) and are uniformly distributed.
-5. **No temporal or machine effects:** maintenance rate is flat across hour, weekday, date and machine (chi-square
-   p > 0.05), and lag-1 autocorrelation within each machine is ≈ 0, so readings behave as independent observations.
-6. **About 45% of positives come only from the failure state** (`machine_status = 2`), which has the same sensor
-   averages as normal operation. A leakage-free model that uses only sensor readings therefore has a recall ceiling
-   well below 100%.
+5. **Weak temporal and machine effects.** The EDA found no significant difference in maintenance rates across
+   hours, weekdays, dates or machines (chi-square p > 0.05). Within-machine lag-1 autocorrelation was close to zero.
+6. **About 45% of positives meet only the failure-state condition** (`machine_status = 2`). Their sensor
+   averages resemble those of normal operation, which makes these cases hard to identify without also
+   flagging many negatives.
 
 ## 8. Feature engineering (implemented in the pipeline)
 
+The default `sensor` set contains eight inputs. It keeps the five measured channels (`temperature`,
+`vibration`, `humidity`, `pressure`, `energy_consumption`) and adds three indicators. Keeping all five
+channels gives every model the same inputs and lets the importance analysis check whether the three weak
+sensors contribute once the models also see temperature and vibration.
+
 | Feature | Definition | Justification |
 |---------|------------|---------------|
-| `vibration` | `abs(vibration)` | Fixes the sign error |
-| `temperature` | Median-imputed (training-split median) | MCAR; on hidden values median was as accurate as mean / per-machine median and better than KNN (RMSE 10.04 vs 10.89 °C). Iterative imputation was only ~2% better (9.83 °C) and relied on the leaky `predicted_remaining_life` column |
-| `temperature_missing` | 1 if temperature was missing | Tells the model a value was imputed; 922 missing values hid readings above 90 °C |
+| `vibration` | `abs(vibration)` | Treats sign reversals consistently and preserves high-magnitude readings |
+| `temperature` | Missing values filled with the training median | Keeps incomplete rows and limits the influence of extreme readings. In the notebook's masked-value experiment, the median matched the mean and per-machine median and beat KNN (RMSE 10.04 vs 10.89 °C). Iterative imputation reached 9.83 °C using `predicted_remaining_life`, a target-leaking input |
+| `temperature_missing` | 1 if temperature was missing before imputation | Distinguishes a filled value from a measurement. The median can hide a high-temperature event when the original measurement is missing |
 | `temp_above_90` | 1 if temperature > 90 | Maintenance rate jumps from ~12–17% to 100% above 90 °C |
 | `vibration_above_80` | 1 if \|vibration\| > 80 | Maintenance rate jumps from ~16–19% to 100% above 80 mm/s |
 
-**Excluded from the main feature set:** `anomaly_flag`, `downtime_risk`, `machine_status`, `failure_type`,
-`predicted_remaining_life` (target leakage / post-failure information), and `timestamp`, `machine_id`
-(no signal). The pipeline should allow a configurable `all` feature set that includes the derived columns,
-for comparison only.
+The default set excludes `anomaly_flag`, `downtime_risk`, `machine_status`, `failure_type` and
+`predicted_remaining_life` because they contain label rules or post-failure information. It also excludes
+`timestamp` and `machine_id` because the EDA found no clear association with the target. The optional
+`all` set adds the derived columns, including one-hot encoded `failure_type`, for a leakage comparison.
 
-## 9. Choice of models
+## 9. Choice of models and tuning
 
-Three models span a deliberate complexity spectrum (linear → bagged ensemble → boosted ensemble) so a
-simple baseline sets the floor and the tree ensembles exploit the threshold structure found in the EDA.
-All three share the same stratified train/test split, stratified 5-fold CV and `class_weight="balanced"`
-so the comparison is like-for-like.
+The three classifiers test whether tree-based interactions improve on a linear model that already has
+access to the temperature and vibration flags. All three use the same input features, stratified split
+and stratified five-fold cross-validation. Each uses `class_weight: balanced` so the minority maintenance
+class has more influence during fitting.
 
 | Model | Why it fits this problem |
 |-------|--------------------------|
-| **Logistic Regression** (`sklearn.linear_model.LogisticRegression`) | Interpretable baseline. With `StandardScaler` and the engineered `temp_above_90` / `vibration_above_80` features, the linear decision surface can already exploit the two dominant step effects. If a tree ensemble cannot beat this, the added complexity is not worth it. |
-| **Random Forest** (`sklearn.ensemble.RandomForestClassifier`) | Discovers thresholds automatically, is insensitive to feature scale and robust to noisy / uninformative features (humidity, pressure, energy consumption all have ρ ≈ 0 with the target). Bagging 200 trees reduces variance on the random sensor readings. |
-| **Histogram Gradient Boosting** (`sklearn.ensemble.HistGradientBoostingClassifier`) | Same native support for threshold splits plus sequential boosting to focus on hard borderline cases. Handles missing values natively (a backup to the median imputation) and supports L2 regularisation and early stopping, which matter here because ~45% of positives come only from the failure state, giving a soft recall ceiling. |
+| **Logistic Regression** | Provides a baseline with interpretable coefficients. The two sensor flags give it a step change at each EDA threshold. `StandardScaler` puts the features on comparable scales for regularisation. |
+| **Random Forest** | Can learn additional cutoffs and interactions from temperature and vibration magnitude. Averaging 200 trees reduces the variance of a single tree. A depth limit and minimum leaf size help control overfitting to weak sensor channels. |
+| **Histogram Gradient Boosting** | Tests whether sequential trees can improve on the linear and bagged models. Histogram bins make finding numeric splits more efficient on the 80,000 training rows. Learning rate, leaf size and early stopping control how closely the model fits the training data. |
 
 ### Hyperparameter tuning
 
-- **Method:** `RandomizedSearchCV` with `n_iter=10` (configurable in `tuning` in `src/config.yaml`).
-  `GridSearchCV` is available via `--set tuning.method=grid`. Random search is preferred because the
-  tree search spaces have 48–54 combinations each and the gain from exhaustive search over 10
-  stratified samples is small compared with the extra runtime.
-- **Cross-validation:** stratified 5-fold, so the ~19.7% positive rate is preserved in every fold.
-- **Scoring:** `average_precision` (PR-AUC) — threshold-free and robust to the 4 : 1 class imbalance.
-- **Search spaces** (`search_space` in `src/config.yaml`):
-  - Logistic Regression — `C ∈ {0.001, 0.01, 0.1, 1.0, 10.0}` (regularisation strength)
-  - Random Forest — `max_depth ∈ {6, 10, 16, null}`, `min_samples_leaf ∈ {1, 5, 20, 50}`,
-    `max_features ∈ {sqrt, 0.5, 1.0}`
-  - Hist Gradient Boosting — `learning_rate ∈ {0.03, 0.1, 0.3}`,
-    `max_leaf_nodes ∈ {15, 31, 63}`, `min_samples_leaf ∈ {20, 50, 100}`,
-    `l2_regularization ∈ {0.0, 1.0}`
-- **Best parameters selected** (from `saved_model/sensor/training_summary.json`):
-  Logistic Regression `C=0.001`; Random Forest `max_depth=6, min_samples_leaf=1, max_features=0.5`;
-  Hist Gradient Boosting `learning_rate=0.03, max_leaf_nodes=31, min_samples_leaf=100,
-  l2_regularization=0.0`.
+Each candidate is evaluated on five stratified folds of the training split. `RandomizedSearchCV` tries
+up to 10 configurations per model to limit the number of tree fits. It covers all five Logistic
+Regression candidates and samples 10 of the 48 Random Forest and 10 of the 54 boosting candidates.
+Use `--set tuning.method=grid` for an exhaustive search over the configured search spaces.
+
+The search ranks candidates by mean **average precision (AP)**, which rewards ranking maintenance
+cases highly across score cutoffs. This suits the minority class and lets all candidates be compared
+before applying a decision threshold. Each winning configuration is refitted on the full training split.
+See [src/config.yaml](src/config.yaml) for all candidate values.
+
+| Model | Selected hyperparameters | Mean CV AP |
+|-------|--------------------------|-----------:|
+| Logistic Regression | `C=0.001` | 0.6155 |
+| Random Forest | `max_depth=6`, `min_samples_leaf=1`, `max_features=0.5` | 0.6143 |
+| Histogram Gradient Boosting | `learning_rate=0.03`, `max_leaf_nodes=31`, `min_samples_leaf=100`, `l2_regularization=0.0` | 0.6128 |
+
+Scores and settings are recorded in [training_summary.json](saved_model/sensor/training_summary.json).
 
 ## 10. Evaluation metrics and results
 
 ### Why these metrics
 
-- **Recall** on the "maintenance required" class is the primary metric: a missed case means unscheduled
-  downtime, which is more costly than a false alert.
-- **Precision**, **F1** and the **confusion matrix** make the false-alert rate for the maintenance team
-  visible alongside recall.
-- **PR-AUC** is the threshold-free view used for tuning, because accuracy is misleading at a 4 : 1
-  imbalance (always predicting "no" scores 80.3% accuracy).
-- **ROC-AUC** is reported for comparability but trusted less than PR-AUC on imbalanced data.
+- **Recall** measures the share of maintenance cases the model flags. It is the primary metric because
+  a missed case can delay an inspection and lead to unscheduled downtime.
+- **Precision** measures how many alerts correspond to maintenance cases. **F1** summarises the balance
+  between precision and recall, and the **confusion matrix** gives the actual numbers of alerts and missed cases.
+- **Average precision** summarises the precision–recall curve across cutoffs. The reports store it under
+  `pr_auc` and compute it with scikit-learn's `average_precision_score`. The no-skill reference is the test
+  positive rate of about 19.7%. **ROC-AUC** provides a second summary of ranking quality, and **accuracy**
+  gives context against the 80.3% achieved by always predicting no maintenance.
+
+### Why use a 0.35 score cutoff
+
+The evaluation flags readings whose predicted class-1 score is at least 0.35. The shared cutoff reflects a
+preference for catching more maintenance cases. On the same sensor test split, moving Logistic
+Regression from 0.50 to 0.35 raised recall from 39.98% to 91.75% and reduced precision from 100% to 21.00%.
+The project uses 0.35 as a demonstration cutoff. Selecting an operational cutoff would require separate
+validation against an acceptable alert workload or agreed costs for missed cases and false alerts.
+
+To compare another cutoff using the saved models, prepare the default split first as in section 5. This
+command saves the comparison under `reports/threshold_050/sensor/`.
+
+```powershell
+python -m src.evaluate --set evaluation.threshold=0.50 --set output.report_dir=reports/threshold_050
+```
 
 ### Test-set results (threshold = 0.35, sensor feature set)
 
-From [reports/sensor/metrics.json](reports/sensor/metrics.json):
+The test split contains 20,000 readings, including 3,939 maintenance cases. TP and FP are true and false
+alerts, while FN and TN are missed cases and correctly unflagged readings. [Saved metrics](reports/sensor/metrics.json)
 
-| Model | Recall | Precision | F1 | PR-AUC | ROC-AUC | Accuracy | TP / FP / FN / TN |
-|-------|-------:|---------:|----:|------:|-------:|--------:|------------------:|
-| **Logistic Regression** | **0.918** | 0.210 | 0.342 | 0.609 | 0.719 | 0.304 | 3614 / 13596 / 325 / 2465 |
-| Random Forest           | 0.898 | 0.213 | 0.344 | 0.611 | 0.723 | 0.325 | 3536 / 13092 / 403 / 2969 |
-| Hist Gradient Boosting  | 0.776 | **0.241** | **0.368** | 0.607 | 0.716 | **0.474** | 3058 / 9641 / 881 / 6420 |
+| Model | Recall | Precision | F1 | AP | ROC-AUC | Accuracy | TP / FP / FN / TN |
+|-------|-------:|----------:|----:|---:|--------:|---------:|------------------:|
+| Logistic Regression | **0.9175** | 0.2100 | 0.3418 | 0.6094 | 0.7189 | 0.3039 | 3,614 / 13,596 / 325 / 2,465 |
+| Random Forest | 0.8977 | 0.2127 | 0.3439 | **0.6109** | **0.7228** | 0.3252 | 3,536 / 13,092 / 403 / 2,969 |
+| Histogram Gradient Boosting | 0.7763 | **0.2408** | **0.3676** | 0.6068 | 0.7160 | **0.4739** | 3,058 / 9,641 / 881 / 6,420 |
 
-- **Logistic Regression wins on recall (91.8%)** — it catches the most maintenance cases, which matches
-  the stated priority, at the cost of the highest false-alert rate.
-- **Hist Gradient Boosting wins on precision, F1 and accuracy** — pick it if false alerts are more costly
-  than the small drop in recall.
-- All three models have almost identical PR-AUC (≈ 0.61), which means the ranking of probabilities is
-  very similar; the differences in the table above come from how each model places the threshold-0.35
-  cut-off, not from the underlying signal.
+- **Logistic Regression is the project's recall-first choice at 0.35.** It flags 17,210 readings (86.05%),
+  including 13,596 false alerts. It catches 78 more maintenance cases than Random Forest and adds 504 false alerts.
+- **Random Forest has the highest test AP and ROC-AUC.** Test AP ranges from 0.6068 to 0.6109 across the three models,
+  so the observed differences in this ranking metric are small.
+- **Histogram Gradient Boosting has the highest precision, F1 and accuracy at 0.35.** It raises 3,955 fewer
+  false alerts than Logistic Regression and misses 556 additional maintenance cases.
 
-### Feature importance (permutation on PR-AUC)
+### Feature importance (permutation on average precision)
 
-From [reports/sensor/feature_importance.csv](reports/sensor/feature_importance.csv) — the engineered
-threshold features dominate every model, confirming the EDA finding that temperature > 90 °C and
-|vibration| > 80 mm/s are the two switches that drive maintenance events:
+For each model, evaluation shuffles one feature at a time and measures the resulting drop in AP. The
+reported means come from five repeats on a stratified sample of 5,000 test readings. [Saved feature importance](reports/sensor/feature_importance.csv)
 
 | Model | Top 3 features |
 |-------|----------------|
 | Logistic Regression | `temp_above_90` (0.297), `vibration_above_80` (0.126), `temperature_missing` (0.024) |
 | Random Forest | `temperature` (0.107), `temp_above_90` (0.065), `vibration` (0.027) |
-| Hist Gradient Boosting | `temp_above_90` (0.351), `vibration_above_80` (0.085), `temperature_missing` (0.018) |
+| Histogram Gradient Boosting | `temp_above_90` (0.351), `vibration_above_80` (0.085), `temperature_missing` (0.018) |
 
-`humidity`, `pressure` and `energy_consumption` have importance scores within one standard deviation of
-zero in every model, matching the EDA (no bivariate signal).
+Temperature and vibration, as numeric values or threshold flags, account for the largest drops in AP.
+Random Forest relies most on the numeric temperature, while the other two rely most on the temperature flag.
+A reading and its threshold flag carry overlapping information, so the size of a drop depends on what
+other inputs the model can use. `humidity`, `pressure` and `energy_consumption` each have an absolute
+mean importance below 0.004 for all three models.
+
+### Limits of the evaluation
+
+The random row split holds test rows out of model fitting and tuning. The initial EDA used the full
+dataset and informed feature design. The task predicts the label on the current reading, so these
+results give no measure of warning lead time. A later-period or whole-machine holdout would be needed
+to measure performance on future readings or unseen machines.
 
 ### Plots
 
-- [reports/sensor/confusion_matrices.png](reports/sensor/confusion_matrices.png) — side-by-side confusion
-  matrices (comparison at the operating threshold)
-- [reports/sensor/precision_recall_curves.png](reports/sensor/precision_recall_curves.png) — PR curves,
-  threshold-free comparison with the no-skill baseline
-- [reports/sensor/feature_importance.png](reports/sensor/feature_importance.png) — permutation importance
-  bar charts per model
-- [reports/sensor/model_plots/](reports/sensor/model_plots/) — model-specific plots generated by
-  `python scripts/visualize_models.py` (logistic coefficients, one Random Forest tree, Random Forest
-  built-in importance, Hist Gradient Boosting learning curve)
-- [docs/architecture.png](docs/architecture.png) — overall system architecture diagram (generated by
-  `python scripts/draw_architecture.py`; source: [docs/architecture.mmd](docs/architecture.mmd))
+- Compare alert counts at the operating cutoff in the [confusion matrices](reports/sensor/confusion_matrices.png).
+- Compare precision and recall across cutoffs against the no-skill reference in the [precision–recall curves](reports/sensor/precision_recall_curves.png).
+- Compare how much model scores depend on each input in the [permutation importance charts](reports/sensor/feature_importance.png).
+- After preparing the default split and fitting all three models, run `python scripts/visualize_models.py` to
+  regenerate the [model-specific plots](reports/sensor/model_plots/).
+- Run `python scripts/draw_architecture.py` to regenerate the [system architecture diagram](docs/architecture.png).
+  The [Mermaid diagram](docs/architecture.mmd) shows the same pipeline stages.
