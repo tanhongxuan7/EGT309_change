@@ -280,6 +280,16 @@ alerts, while FN and TN are missed cases and correctly unflagged readings. [Save
 - **Histogram Gradient Boosting has the highest precision, F1 and accuracy at 0.35.** It raises 3,955 fewer
   false alerts than Logistic Regression and misses 556 additional maintenance cases.
 
+### Why we prioritised recall over precision
+
+We prioritised recall because the aim is to identify as many machines that need maintenance as possible.
+We consider a missed case more harmful than a false alert: a missed case can lead to a breakdown and
+unscheduled downtime, while a false alert usually costs an extra inspection.
+
+The trade-off is lower precision. At the 0.35 cutoff, Logistic Regression catches 3,614 of the 3,939
+maintenance cases and misses 325, but only about one in five of its alerts is correct. We accepted these
+extra false alerts in order to miss fewer maintenance cases.
+
 ### Feature importance (permutation on average precision)
 
 For each model, evaluation shuffles one feature at a time and measures the resulting drop in AP. The
