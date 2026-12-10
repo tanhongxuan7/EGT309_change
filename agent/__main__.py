@@ -26,6 +26,7 @@ from typing import Any, Callable
 
 from src.config import FEATURE_SETS, PROJECT_ROOT
 
+from agent import guardrails
 from agent.pipeline_tools import PipelineRunner
 
 COMMANDS = ("run", "results", "chat", "ask")
@@ -170,6 +171,10 @@ class ChatSession:
 
     def ask(self, question: str) -> bool:
         """Answer one question; return False when the chat cannot continue."""
+        refusal = guardrails.check(question)
+        if refusal:
+            print(f"\n{refusal}")
+            return True
         agent, explain = self._agent(self.active)
         try:
             agent.ask(question)
