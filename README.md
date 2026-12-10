@@ -1,4 +1,4 @@
-# EGT309 Project – Predictive Maintenance (`maintenance_required`)
+# EGT309 Project - Team Change
 
 The project compares Logistic Regression, Random Forest and Histogram Gradient Boosting on the
 same sensor-based maintenance task. Models are tuned using average precision and compared at a
@@ -53,13 +53,11 @@ See the [problem statement and data dictionary](ProjectData/Problem%20Statement.
 ├── eda.ipynb                       # Task 1 – exploratory data analysis
 ├── README.md
 ├── requirements.txt                # Python dependencies of the pipeline and notebook
-├── requirements-agent.txt          # requirements.txt + the Anthropic and Ollama SDKs for the chat mode
-├── agent/                          # Optional pipeline assistant (section 6): runs src/ and shows results
+├── agent/                          # Optional pipeline assistant (python -m agent): runs src/ and shows results
 │   ├── pipeline_tools.py           # Runs each pipeline step as a subprocess
 │   ├── report.py                   # Formats metrics, tuned params and top features as tables
 │   ├── llm_tools.py                # Tools and instructions shared by both chat backends
 │   ├── code_tools.py               # Read-only access to the project's source files for the chat
-│   ├── claude_agent.py             # Chat backend: Claude API (paid)
 │   ├── ollama_agent.py             # Chat backend: local model through Ollama (free)
 │   └── __main__.py                 # python -m agent [chat] | run | results | ask
 ├── Dockerfile, docker-compose.yml  # Containers for the pipeline, the assistant and Jupyter
@@ -75,7 +73,7 @@ See the [problem statement and data dictionary](ProjectData/Problem%20Statement.
 │   ├── train.py                    # Tune, train and save models
 │   ├── evaluate.py                 # Test-set metrics and feature importance
 │   ├── plots.py                    # Comparison charts
-│   └── tables.py                   # Terminal tables (training score matrix)
+│   └── tables.py                   # Terminal tables (used by the pipeline assistant)
 ├── saved_model/<feature_set>/      # Trained models (.joblib), training_summary.json, config_used.yaml
 ├── reports/<feature_set>/          # metrics.csv/json, feature_importance.csv, plots, model_plots/
 ├── scripts/                        # Standalone helper scripts (not part of the pipeline)
@@ -124,20 +122,6 @@ temperature median from the training rows and applies the same preparation to bo
 includes `maintenance_required` as its final column. The `seed`, `data` and `preparation` settings
 in [src/config.yaml](src/config.yaml) can be overridden with `--set`:
 
-```powershell
-python -m src.prepare_data --set preparation.test_size=0.25 --set seed=7
-python -m src.prepare_data --set preparation.temperature_threshold=85   # creates temp_above_85
-```
-
-If you change the input data, split settings or a feature threshold, regenerate the prepared data and
-retrain before evaluating. `src.evaluate` checks that the test data contains every feature required
-by the saved model. For a separate experiment, use the same `--set data.prepared_dir=...` across all
-three stages and the same `--set output.model_dir=...` for training and evaluation. Set
-`--set output.report_dir=...` during evaluation to keep its reports in their own directory.
-
-`--feature-set all` writes to `data/prepared/all/` and includes derived columns that leak the target.
-Use it only for comparison.
-
 ### Train and evaluate the models
 
 ```powershell
@@ -145,131 +129,23 @@ python -m src.train       # tune + train every enabled model, save to saved_mode
 python -m src.evaluate    # score them on the test set, write reports/sensor/
 ```
 
-On Git Bash or Linux, run all three steps with `bash run.sh` or `bash run.sh all` for the comparison
-feature set.
-
-All settings live in [src/config.yaml](src/config.yaml), which all three steps read: the data
-split and feature thresholds (`preparation`), fixed hyperparameters (`params`), tuning search spaces
-(`search_space`), tuning method/CV folds/scoring, the decision threshold and the paths.
-Any value can also be changed for one run without editing the file:
-
-```powershell
-python -m src.train --models random_forest                       # train only some models
-python -m src.train --set models.random_forest.params.n_estimators=500
-python -m src.train --set tuning.method=grid --set tuning.cv_folds=3
-python -m src.train --set tuning.enabled=false                   # fixed params only (fast)
-python -m src.evaluate --set evaluation.threshold=0.3            # trade precision for recall
-python -m src.train --config my_experiment.yaml                  # use another config file
-```
-
-To add a model, add an entry under `models:` with the import path of a scikit-learn-compatible classifier
-that implements `predict_proba`, such as `sklearn.tree.DecisionTreeClassifier`. Both scripts
-validate the config before running and stop with a short error message on unknown keys, invalid
-values or missing input files. Run `python -m src.train --help` for every option.
-
-The prepared CSVs contain temperatures imputed with a single median from the training split, so the
-cross-validation folds share that median. Logistic Regression's scaler is fitted separately within
-each fold as part of its model pipeline.
-
 ## 6. Docker
 
-One image ([Dockerfile](Dockerfile)) is used to run the pipeline, to run the pipeline assistant and as the
-development environment. Requires Docker Desktop (or Docker Engine with the Compose plugin). Run all commands from
-the repository root.
+Requires Docker Desktop. Run these commands in PowerShell from the repository root.
 
-**Quick start** – run everything and see the model results in one command (no API key needed):
-
-```powershell
-docker compose run --rm --build agent run
-```
-
-### Run the pipeline (one container per stage, in order)
-
-[docker-compose.yml](docker-compose.yml) runs each stage in its own container. Each stage starts only after the
-previous one finishes successfully:
-
-| Order | Service | Runs | Output (written to the host) |
-|-------|---------|------|------------------------------|
-| 1 | `prepare` | `python -m src.prepare_data` – ingest, split, clean and engineer features | `data/prepared/<feature_set>/` |
-| 2 | `train` | `python -m src.train` – tune, train and save every enabled model | `saved_model/<feature_set>/` |
-| 3 | `evaluate` | `python -m src.evaluate` – test-set metrics and plots | `reports/<feature_set>/` |
-
-```powershell
-docker compose up --build                                   # full pipeline, "sensor" feature set
-$env:FEATURE_SET = "all"; docker compose up                 # "all" feature set (PowerShell)
-docker compose run --rm --no-deps train --set tuning.enabled=false       # re-run one stage only
-docker compose run --rm --no-deps evaluate --set evaluation.threshold=0.3
-```
-
-`--no-deps` re-runs just that stage using the outputs already on disk. Without it, Compose first re-runs the
-earlier stages too.
-
-`src/config.yaml` is mounted into the containers, so config changes take effect without rebuilding. Code changes
-in `src/` need `--build`.
-
-### Run the pipeline as a single container
-
-The image's default command is `run.sh`, which runs the same three steps in order:
+Build the image:
 
 ```powershell
 docker build -t egt309 .
+```
+
+Run the pipeline (prepare data, train, evaluate):
+
+```powershell
 docker run --rm -v "${PWD}/saved_model:/app/saved_model" -v "${PWD}/reports:/app/reports" egt309
-docker run --rm egt309 sensor --set tuning.enabled=false    # arguments are passed to run.sh
 ```
 
-### Pipeline assistant (run everything and display the results)
-
-The `agent` service runs the same three steps in one container and then prints the results as tables: test-set
-metrics, confusion counts, tuned hyperparameters with CV scores, the top 3 features per model and the plot files.
-It only calls `python -m src.<step>`, so it always matches the real pipeline. Outputs are written to the same
-host folders as above.
-
-```powershell
-docker compose run --rm agent run                                    # full pipeline + results
-docker compose run --rm agent run --set tuning.enabled=false         # quick run without tuning
-docker compose run --rm agent run --feature-set all                  # leaky "all" feature set (comparison)
-docker compose run --rm agent results                                # show the last results, run nothing
-```
-
-**Chat mode (optional).** Chat with an LLM about the project. It can run the pipeline ("run the pipeline
-without tuning", "re-evaluate with threshold 0.3"), explain the results ("which features matter most?") and
-answer questions about the code ("how does train.py tune the models?", "where is the threshold applied?"). It
-reads the source files but cannot change them, and it cannot read `.env`, the data or the saved models. The exact
-result tables are always printed, so the numbers come from the saved reports, not from the model.
-
-| Backend | Cost | Setup |
-|---------|------|-------|
-| `ollama` (default) | Free, runs on your PC | Install [Ollama](https://ollama.com), run `ollama pull qwen3:8b` and keep the Ollama app running. Needs about 10 GB of GPU memory (5.2 GB model + a 32K-token context); with less it runs partly on the CPU, slower. |
-| `claude` (backup) | Paid per use (cents per chat) | An [Anthropic API key](https://platform.claude.com) in `ANTHROPIC_API_KEY`. More reliable at choosing tools and explaining code. |
-
-Copy `.env.example` to `.env` (git and Docker ignore `.env`) and put the API key there if you want the backup. The
-chat starts with the local model. If that fails (Ollama not running, model not downloaded, out of memory) and a key
-is set, the same question is sent to Claude, which continues the conversation. In the chat, type `/claude` to
-switch to Claude by hand (e.g. when the local answer is not good enough) and `/local` to switch back.
-`AGENT_BACKEND=claude` makes Claude the default; `AGENT_FALLBACK=none` turns the backup off.
-
-```powershell
-docker compose run --rm agent                                        # interactive chat; type 'exit' to quit
-docker compose run --rm agent chat --backend claude                  # use Claude for this session
-docker compose run --rm agent ask "Which model has the best recall?" # one question
-```
-
-The container reaches Ollama on the host at `http://host.docker.internal:11434`. If it cannot connect, set the
-Windows environment variable `OLLAMA_HOST=0.0.0.0` and restart the Ollama app so it accepts connections from
-Docker. Models: `OLLAMA_MODEL` (default `qwen3:8b`; it must support tool calling) and `CLAUDE_MODEL` (default
-`claude-opus-5-5`; `claude-haiku-5-5` costs less).
-
-Without Docker: `pip install -r requirements-agent.txt`, then `python -m agent` (chat), `python -m agent run` and
-so on. Local runs read `.env` too.
-
-### Development environment (Jupyter)
-
-```powershell
-docker compose --profile dev up notebook
-```
-
-Open the `http://127.0.0.1:8888/...?token=...` URL from the logs. The project folder is mounted at `/app`, so edits to
-`eda.ipynb` and `src/` are saved on the host.
+The trained models are saved to `saved_model/sensor/` and the metrics and plots to `reports/sensor/`.
 
 ## 7. Summary of key EDA findings
 

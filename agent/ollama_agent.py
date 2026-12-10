@@ -4,7 +4,7 @@ Install Ollama (https://ollama.com), download a model that supports tool calling
 ``ollama pull qwen3:8b``, and keep Ollama running. The client connects to ``OLLAMA_HOST``
 (default http://localhost:11434; from Docker, http://host.docker.internal:11434).
 
-Small local models are slower and less reliable than Claude at choosing tools, so the loop
+Small local models are slower and less reliable than large hosted models at choosing tools, so the loop
 below checks every tool call: unknown tools and bad arguments are reported back to the model
 instead of crashing. They also tend to answer code questions without opening the file, so a
 file named in the question (e.g. "features.py") is read for the model before it answers.

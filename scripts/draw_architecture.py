@@ -162,12 +162,7 @@ arrow(ax, 5.2, 2.25, 5.5, 2.25)
 # LLM backends
 box(ax, 8.4, 2.0, 2.3, 1.0,
     "ollama_agent.py\nqwen3:4b (local)\nlocalhost:11434", COLORS["agent"], fontsize=8)
-box(ax, 10.9, 2.0, 2.3, 1.0,
-    "claude_agent.py\nclaude-opus-5-5\n(Anthropic API)", COLORS["agent"], fontsize=8)
 arrow(ax, 8.1, 2.4, 8.4, 2.4)
-arrow(ax, 8.1, 2.4, 10.9, 2.4)
-arrow(ax, 10.7, 2.5, 10.9, 2.5, dashed=True)  # fallback
-ax.text(10.8, 2.75, "fallback", fontsize=7, color="#666", style="italic")
 
 # Agent spawns pipeline stages
 arrow(ax, 4.0, 2.7, 6.5, 6.2, dashed=True, color="#888")

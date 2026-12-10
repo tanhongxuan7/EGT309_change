@@ -12,9 +12,8 @@ WORKDIR /app
 
 # Install dependencies first so these layers stay cached when only the code changes.
 # Pipeline dependencies and the assistant's extra dependency are separate layers.
-COPY requirements.txt requirements-agent.txt ./
+COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-RUN pip install --no-cache-dir -r requirements-agent.txt
 
 # Pipeline code, pipeline assistant, raw dataset and notebook
 COPY src/ ./src/

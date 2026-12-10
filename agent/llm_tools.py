@@ -1,4 +1,4 @@
-"""Tools and instructions shared by every chat backend (Claude API or a local Ollama model).
+"""Tools and instructions shared by the chat backend (a local Ollama model).
 
 Each tool is a plain Python function plus an explicit JSON schema, so both backends describe
 the tools to the model in exactly the same way. The pipeline tools only call
