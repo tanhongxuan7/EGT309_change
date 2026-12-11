@@ -25,12 +25,10 @@ from .artifacts import TrainedModel, load_split, save_model, write_json
 from .config import ModelConfig, PipelineConfig, run_from_command_line
 from .model_factory import (
     best_cv_scores,
-    build_cv_scorers,
     build_pipeline,
     build_search,
     strip_step_prefix,
 )
-from .tables import format_table
 
 logger = logging.getLogger(__name__)
 
@@ -86,54 +84,16 @@ def log_result(model: TrainedModel) -> None:
     logger.info("Finished %s in %.1fs (%s)", model.name, model.training_seconds, score)
 
 
-def format_score(score: dict[str, float] | None) -> str:
-    """Show a cross-validated score as ``mean (std)``, or ``-`` when it was not computed."""
-    return "-" if score is None else f"{score['mean']:.4f} ({score['std']:.4f})"
-
-
-def format_cv_table(models: list[TrainedModel], config: PipelineConfig) -> str:
-    """Return a metric-by-model matrix of cross-validated scores, best model first.
-
-    Models are ordered by the tuning metric, which is marked with ``*``. Untuned models show
-    ``-`` because no cross-validation was run for them.
-    """
-    metrics, tuning_metric = build_cv_scorers(config.tuning.scoring)
-    ranked = sorted(
-        models,
-        key=lambda model: model.cv_score if model.cv_score is not None else float("-inf"),
-        reverse=True,
-    )
-    headers = ["metric", *(model.name for model in ranked)]
-    rows = [
-        [
-            f"{metric} *" if metric == tuning_metric else metric,
-            *(format_score(model.cv_metrics.get(metric)) for model in ranked),
-        ]
-        for metric in metrics
-    ]
-    rows.append(["training time (s)", *(f"{model.training_seconds:.1f}" for model in ranked)])
-    return format_table(headers, rows, breaks_before=[len(metrics)])
-
-
-def log_summary(models: list[TrainedModel], config: PipelineConfig) -> None:
-    """Log the cross-validation score matrix and the chosen hyperparameters of every model."""
-    lines = [
-        f"Cross-validated scores on the training split (feature_set={config.data.feature_set}): "
-        f"mean (std) over {config.tuning.cv_folds} folds",
-        format_cv_table(models, config),
-        "* Metric used to pick the best hyperparameters. Accuracy, precision, recall and f1 use "
-        "the default 0.5 threshold.",
-    ]
-    if any(model.cv_score is None for model in models):
-        lines.append("- Not tuned, so no cross-validation scores were computed.")
-
+def log_best_params(models: list[TrainedModel]) -> None:
+    """Log the hyperparameters chosen for every tuned model."""
     tuned = [model for model in models if model.best_params]
-    if tuned:
-        lines.append("Best hyperparameters:")
-        width = max(len(model.name) for model in tuned)
-        for model in tuned:
-            params = ", ".join(f"{name}={value}" for name, value in model.best_params.items())
-            lines.append(f"  {model.name:<{width}}  {params}")
+    if not tuned:
+        return
+    lines = ["Best hyperparameters:"]
+    width = max(len(model.name) for model in tuned)
+    for model in tuned:
+        params = ", ".join(f"{name}={value}" for name, value in model.best_params.items())
+        lines.append(f"  {model.name:<{width}}  {params}")
     logger.info("\n".join(lines))
 
 
@@ -171,7 +131,7 @@ def run(config: PipelineConfig, model_names: list[str] | None = None) -> list[Tr
         trained.append(model)
 
     save_run_metadata(config, trained)
-    log_summary(trained, config)
+    log_best_params(trained)
     return trained
 
 

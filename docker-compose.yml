@@ -16,9 +16,7 @@
 # Pipeline assistant (agent/), one container that runs all steps and shows the model results:
 #   docker compose run --rm agent run              # run the pipeline, then print the results (no API key)
 #   docker compose run --rm agent results          # print the results of the last run (no API key)
-#   docker compose run --rm agent                  # chat with the free local model (Ollama on the host);
-#                                                  # falls back to the Claude API if a key is set in .env
-#   docker compose run --rm agent chat --backend claude   # chat with the Claude API (paid)
+#   docker compose run --rm agent                  # chat with the free local model (Ollama on the host)
 
 x-pipeline: &pipeline
   build: .
@@ -56,11 +54,7 @@ services:
     <<: *pipeline
     profiles: ["agent"]
     environment:
-      AGENT_BACKEND: ${AGENT_BACKEND:-ollama}      # ollama (local model, free) or claude (API, paid)
-      AGENT_FALLBACK: ${AGENT_FALLBACK:-claude}    # Backup when the local model fails: claude or none
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}    # From the shell or a .env file; never baked into the image
-      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-opus-5-5}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}   # Ollama running on the host PC
     extra_hosts:
       - "host.docker.internal:host-gateway"        # Makes the host name work on Linux too

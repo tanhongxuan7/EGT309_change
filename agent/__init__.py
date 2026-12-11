@@ -5,6 +5,6 @@ This package is a helper around the pipeline, not part of it. ``src/`` works on 
 
 - ``pipeline_tools``: runs the pipeline steps and reads their outputs (no LLM needed)
 - ``report``: formats the saved metrics, training summary and feature importance as tables
-- ``claude_agent``: optional chat agent (Claude) that uses the two modules above as tools
+- ``ollama_agent``: optional chat agent (local Ollama model) that uses the two modules above as tools
 - ``__main__``: command line, e.g. ``python -m agent run`` or ``python -m agent chat``
 """
