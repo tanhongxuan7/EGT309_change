@@ -1,5 +1,7 @@
-"""Load and validate the project's labeled machine readings."""
+"""Import the raw machine readings into SQLite and validate the queried data."""
 
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pandas as pd
@@ -11,12 +13,16 @@ DERIVED = ("machine_status", "anomaly_flag", "predicted_remaining_life", "failur
 
 
 def load_readings(path: Path = DEFAULT_INPUT) -> pd.DataFrame:
-    """Read the source CSV and parse day-first timestamps."""
+    """Fetch labeled readings in CSV order and parse day-first timestamps."""
     readings = pd.read_csv(path)
     required = {"timestamp", "machine_id", TARGET, *SENSORS, *DERIVED}
     missing = required.difference(readings.columns)
     if missing:
         raise ValueError(f"Missing CSV columns: {', '.join(sorted(missing))}")
+
+    with closing(sqlite3.connect(":memory:")) as connection:
+        readings.to_sql("machine_readings", connection, index=False)
+        readings = pd.read_sql_query("SELECT * FROM machine_readings ORDER BY rowid", connection)
 
     readings["timestamp"] = pd.to_datetime(
         readings["timestamp"], format="%d/%m/%Y %H:%M"
