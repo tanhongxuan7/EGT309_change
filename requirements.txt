@@ -1,5 +1,4 @@
-# Python 3.11+ (pandas 3.x requires Python >= 3.11). Tested with Python 3.12.
-# Versions below are the ones eda.ipynb was executed with.
+# Use Python 3.12, as in eda.ipynb.
 
 # Data analysis
 numpy==2.4.4
