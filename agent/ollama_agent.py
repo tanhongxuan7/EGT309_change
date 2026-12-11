@@ -1,7 +1,7 @@
 """Chat backend using a local model served by Ollama (free; runs on your own PC).
 
 Install Ollama (https://ollama.com), download a model that supports tool calling, e.g.
-``ollama pull qwen3:8b``, and keep Ollama running. The client connects to ``OLLAMA_HOST``
+``ollama pull qwen3:4b``, and keep Ollama running. The client connects to ``OLLAMA_HOST``
 (default http://localhost:11434; from Docker, http://host.docker.internal:11434).
 
 Small local models are slower and less reliable than large hosted models at choosing tools, so the loop

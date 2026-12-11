@@ -8,7 +8,7 @@
 
 "run" and "results" need no LLM at all. "chat" and "ask" talk to an LLM that can run the
 pipeline, explain the results and read the project's code. They use a free local model
-(needs Ollama running); the model defaults to $OLLAMA_MODEL, else qwen3:8b.
+(needs Ollama running); the model defaults to $OLLAMA_MODEL, else qwen3:4b.
 Every command accepts repeated --set KEY=VALUE config overrides; run and results also take
 --feature-set (sensor or all).
 """
@@ -64,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
                             ("ask", "Ask the LLM one question.")):
         command = commands.add_parser(name, parents=[common], help=help_text)
         command.add_argument(
-            "--model", help="Ollama model name. Default: $OLLAMA_MODEL, else qwen3:8b.",
+            "--model", help="Ollama model name. Default: $OLLAMA_MODEL, else qwen3:4b.",
         )
         if name == "ask":
             command.add_argument("question", help="The question to ask.")
@@ -154,7 +154,7 @@ def _ollama_agent(runner: PipelineRunner, model: str | None) -> tuple["OllamaAge
             if "does not support tools" in str(error):
                 return (
                     f"Model '{agent.model}' cannot call tools. Use one tagged 'tools' on "
-                    "ollama.com, e.g. qwen3:8b.", True,
+                    "ollama.com, e.g. qwen3:4b.", True,
                 )
             return f"Ollama error {error.status_code}: {error.error}", False
         return None, True

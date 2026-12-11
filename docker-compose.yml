@@ -54,7 +54,7 @@ services:
     <<: *pipeline
     profiles: ["agent"]
     environment:
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}   # Ollama running on the host PC
     extra_hosts:
       - "host.docker.internal:host-gateway"        # Makes the host name work on Linux too

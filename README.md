@@ -3,7 +3,7 @@
 The project compares Logistic Regression, Random Forest and Histogram Gradient Boosting on the
 same sensor-based maintenance task. Models are tuned using average precision and compared at a
 shared score cutoff of 0.35. Logistic Regression has the highest recall at that cutoff. See the
-[model and tuning rationale](#9-choice-of-models-and-tuning) and [test results](#10-evaluation-metrics-and-results).
+[model and tuning rationale](#10-choice-of-models-and-tuning) and [test results](#11-evaluation-metrics-and-results).
 
 ## 1. Group information
 
@@ -32,7 +32,7 @@ Each member must write at least one `.py` file for the code-quality assessment.
 | `src/plots.py` | Shane (Week 7) | Model-comparison charts |
 | `src/tables.py` | Shane (Week 7) | Formats result tables for terminal output |
 | `run.sh` | Shane (Week 7) | Runs the full pipeline end to end |
-| `agent/*.py` | Written with AI assistance (Claude Code) – declare in the GenAI Use Declaration | Optional pipeline assistant: runs the pipeline and shows the results; not part of `src/` |
+| `agent/*.py` | AI assistance is documented in the individual GenAI Use Declaration | Optional pipeline assistant for running the pipeline and explaining its results |
 
 ## 2. Problem statement (summary)
 
@@ -47,7 +47,7 @@ See the [problem statement and data dictionary](ProjectData/Problem%20Statement.
 
 ```
 .
-├── ProjectData/                    # Assignment brief, guidelines, declaration template and source CSV copy
+├── ProjectData/                    # Assignment brief, guidelines and declaration template
 ├── data/
 │   └── proj_machine_readings.csv   # raw dataset (100,000 rows, 13 columns)
 ├── eda.ipynb                       # Task 1 – exploratory data analysis
@@ -56,14 +56,15 @@ See the [problem statement and data dictionary](ProjectData/Problem%20Statement.
 ├── agent/                          # Optional pipeline assistant (python -m agent): runs src/ and shows results
 │   ├── pipeline_tools.py           # Runs each pipeline step as a subprocess
 │   ├── report.py                   # Formats metrics, tuned params and top features as tables
-│   ├── llm_tools.py                # Tools and instructions shared by both chat backends
+│   ├── llm_tools.py                # Tools and instructions for the chat backend
 │   ├── code_tools.py               # Read-only access to the project's source files for the chat
+│   ├── guardrails.py               # Keeps chat requests within the project scope
 │   ├── ollama_agent.py             # Chat backend: local model through Ollama (free)
 │   └── __main__.py                 # python -m agent [chat] | run | results | ask
 ├── Dockerfile, docker-compose.yml  # Containers for the pipeline, the assistant and Jupyter
 ├── .env.example                    # Template for the assistant's settings (copy to .env)
 ├── src/
-│   ├── ingest.py                   # Load and validate the raw CSV
+│   ├── ingest.py                   # Import the CSV into SQLite, fetch and validate readings
 │   ├── features.py                 # Cleaning and feature engineering
 │   ├── prepare_data.py             # Stratified train/test split -> data/prepared/<feature_set>/
 │   ├── config.yaml                 # Preparation, model, tuning, path and evaluation settings
@@ -79,33 +80,33 @@ See the [problem statement and data dictionary](ProjectData/Problem%20Statement.
 ├── scripts/                        # Standalone helper scripts (not part of the pipeline)
 │   ├── visualize_models.py         # Per-model plots: LR coefficients, RF tree + Gini importance, HGB learning curve
 │   └── draw_architecture.py        # Renders docs/architecture.png
-├── docs/
-│   ├── architecture.mmd            # Mermaid source for the architecture diagram
-│   └── architecture.png            # Rendered architecture diagram
 └── run.sh                          # Runs the pipeline end to end
 ```
 
 ## 4. How to run the EDA notebook
 
-Use **Python 3.12**, the version used for this project. Run the commands from the repository root.
+Use **Python 3.12**, the version used for the saved notebook. Install it from
+[python.org](https://www.python.org/downloads/) if needed, then run the commands from the repository root.
 
 ```powershell
-python -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-jupyter notebook eda.ipynb
+python -m notebook eda.ipynb
 ```
 
 On Bash:
 
 ```bash
-python -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-jupyter notebook eda.ipynb
+python -m notebook eda.ipynb
 ```
 
-Run the notebook cells in order. The notebook reads `data/proj_machine_readings.csv`.
+Run the notebook cells in order. The notebook reads `data/proj_machine_readings.csv`. On Windows,
+if PowerShell blocks activation, use `.\.venv\Scripts\python.exe` in place of `python` in the
+commands after the activation step.
 
 ## 5. How to run the pipeline
 
@@ -115,12 +116,15 @@ After installing the dependencies from section 4, run from the repository root i
 python -m src.prepare_data
 ```
 
-This reads `data/proj_machine_readings.csv` and writes `train.csv` and `test.csv` under
-`data/prepared/sensor/`. The default stratified split uses seed 42 and produces 80,000 training rows
+The ingestion step imports `data/proj_machine_readings.csv` into an in-memory SQLite table and fetches
+the readings in CSV order. Preparation validates and splits those readings, then writes `train.csv` and
+`test.csv` under `data/prepared/sensor/`. The default stratified split uses seed 42 and produces 80,000 training rows
 and 20,000 test rows while preserving the maintenance rate in both splits. The transformer learns the
 temperature median from the training rows and applies the same preparation to both splits. Each output
 includes `maintenance_required` as its final column. The `seed`, `data` and `preparation` settings
-in [src/config.yaml](src/config.yaml) can be overridden with `--set`:
+in [src/config.yaml](src/config.yaml) can be overridden with `--set`. For example,
+`python -m src.prepare_data --set preparation.test_size=0.25` creates a 75/25 split.
+Use the same configuration throughout a run to keep the prepared data, models and reports aligned.
 
 ### Train and evaluate the models
 
@@ -129,25 +133,88 @@ python -m src.train       # tune + train every enabled model, save to saved_mode
 python -m src.evaluate    # score them on the test set, write reports/sensor/
 ```
 
+From an activated Bash environment, `bash run.sh` runs all three stages in order.
+To view the saved results without retraining, run `python -m agent results`.
+
 ## 6. Docker
 
-Requires Docker Desktop. Run these commands in PowerShell from the repository root.
+Install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/) and run the
+commands from the repository root.
 
-Build the image:
+### Run the pipeline
+
+```powershell
+docker compose up --build evaluate
+```
+
+Compose runs preparation, training and evaluation in order. Outputs are written to
+`data/prepared/sensor/`, `saved_model/sensor/` and `reports/sensor/` on the host.
+
+To run the same pipeline as a single container in PowerShell, build and run the image directly.
 
 ```powershell
 docker build -t egt309 .
-```
-
-Run the pipeline (prepare data, train, evaluate):
-
-```powershell
 docker run --rm -v "${PWD}/saved_model:/app/saved_model" -v "${PWD}/reports:/app/reports" egt309
 ```
 
-The trained models are saved to `saved_model/sensor/` and the metrics and plots to `reports/sensor/`.
+### Start the notebook development environment
 
-## 7. Summary of key EDA findings
+```powershell
+docker compose --profile dev up --build notebook
+```
+
+Open the token-bearing URL printed in the logs at `http://127.0.0.1:8888`, then select
+`eda.ipynb`. The repository is mounted in the container, so notebook edits are saved on the
+host. Press Ctrl+C to stop the notebook server.
+
+## 7. Optional pipeline assistant with Ollama
+
+Ollama is needed for `chat` and `ask`. The notebook, training pipeline, `agent run` and
+`agent results` work with the Python dependencies alone.
+
+1. Download Ollama for your operating system from the
+   [official download page](https://ollama.com/download). On Windows, run
+   `OllamaSetup.exe` and open a new terminal. On macOS, install and open the Ollama app.
+   On Linux, follow the [official installation instructions](https://docs.ollama.com/linux).
+2. Check the CLI and download the default model. [Qwen3 4B](https://ollama.com/library/qwen3:4b)
+   supports tool calling and requires about 2.5 GB for the download.
+
+   ```text
+   ollama --version
+   ollama pull qwen3:4b
+   ollama list
+   ```
+
+   If Ollama cannot connect to its server, open the Ollama app or start `ollama serve` in
+   a separate terminal, then retry the download. Keep Ollama running while using chat.
+3. From the repository root, with the Python environment from section 4 active, try a
+   question about the included results or start an interactive session.
+
+   ```text
+   python -m agent ask "Which model has the best recall? Use the saved sensor results."
+   python -m agent chat
+   ```
+
+   The demo answer should identify Logistic Regression with recall of about 91.75%. Type
+   `exit` to leave the chat. Local chat uses `http://localhost:11434` by default.
+
+To run the assistant in Docker, keep Ollama running on the host with the model downloaded.
+
+```text
+docker compose run --rm --build agent ask "Which model has the best recall? Use the saved sensor results."
+docker compose run --rm agent chat
+```
+
+Compose connects to `http://host.docker.internal:11434` by default. If the container cannot
+reach Ollama, check that the host server is running and reachable from Docker, or run chat
+directly on the host using the commands above.
+
+The defaults work without an `.env` file. To choose another tool-capable model, download it
+first, then pass `--model MODEL_NAME` to `chat` or `ask`, or copy `.env.example` to
+`.env` and change `OLLAMA_MODEL`. Leave `OLLAMA_HOST` unset to use the appropriate host
+for a local or Docker run.
+
+## 8. Summary of key EDA findings
 
 Full details, statistics and charts are in [eda.ipynb](eda.ipynb).
 
@@ -181,7 +248,7 @@ Full details, statistics and charts are in [eda.ipynb](eda.ipynb).
    averages resemble those of normal operation, which makes these cases hard to identify without also
    flagging many negatives.
 
-## 8. Feature engineering (implemented in the pipeline)
+## 9. Feature engineering (implemented in the pipeline)
 
 The default `sensor` set contains eight inputs. It keeps the five measured channels (`temperature`,
 `vibration`, `humidity`, `pressure`, `energy_consumption`) and adds three indicators. Keeping all five
@@ -201,7 +268,7 @@ The default set excludes `anomaly_flag`, `downtime_risk`, `machine_status`, `fai
 `timestamp` and `machine_id` because the EDA found no clear association with the target. The optional
 `all` set adds the derived columns, including one-hot encoded `failure_type`, for a leakage comparison.
 
-## 9. Choice of models and tuning
+## 10. Choice of models and tuning
 
 The three classifiers test whether tree-based interactions improve on a linear model that already has
 access to the temperature and vibration flags. All three use the same input features, stratified split
@@ -234,7 +301,7 @@ See [src/config.yaml](src/config.yaml) for all candidate values.
 
 Scores and settings are recorded in [training_summary.json](saved_model/sensor/training_summary.json).
 
-## 10. Evaluation metrics and results
+## 11. Evaluation metrics and results
 
 ### Why these metrics
 
@@ -321,5 +388,5 @@ to measure performance on future readings or unseen machines.
 - Compare how much model scores depend on each input in the [permutation importance charts](reports/sensor/feature_importance.png).
 - After preparing the default split and fitting all three models, run `python scripts/visualize_models.py` to
   regenerate the [model-specific plots](reports/sensor/model_plots/).
-- Run `python scripts/draw_architecture.py` to regenerate the [system architecture diagram](docs/architecture.png).
-  The [Mermaid diagram](docs/architecture.mmd) shows the same pipeline stages.
+- Run `python scripts/draw_architecture.py` to generate the system architecture diagram at
+  `docs/architecture.png`.
