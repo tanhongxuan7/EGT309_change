@@ -1,4 +1,4 @@
-"""Ingest the raw machine readings CSV and check that it matches the expected schema.
+"""Import the raw machine readings into SQLite and validate the queried data.
 
 The raw file is only read and validated here; cleaning and feature engineering happen in
 ``src.features`` so that they can be fitted on the training split alone.
@@ -6,6 +6,8 @@ The raw file is only read and validated here; cleaning and feature engineering h
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pandas as pd
@@ -30,7 +32,7 @@ NULLABLE = ("temperature",)
 
 
 def load_readings(path: Path = DEFAULT_INPUT, target: str = TARGET) -> pd.DataFrame:
-    """Read the raw CSV, convert column types and validate the result.
+    """Fetch the raw readings from an in-memory SQLite table and validate them.
 
     Raises ``FileNotFoundError`` if the file does not exist and ``ValueError`` if columns are
     missing, values cannot be converted, unexpected values are missing or the target is not binary.
@@ -42,6 +44,12 @@ def load_readings(path: Path = DEFAULT_INPUT, target: str = TARGET) -> pd.DataFr
     readings = pd.read_csv(path)
     required = (TIMESTAMP, MACHINE_ID, target, *SENSORS, *DERIVED)
     _check_columns(readings, required)
+
+    # Keep the CSV order so the fixed-seed split produces the same rows on every run.
+    with closing(sqlite3.connect(":memory:")) as connection:
+        readings.to_sql("machine_readings", connection, index=False)
+        readings = pd.read_sql_query("SELECT * FROM machine_readings ORDER BY rowid", connection)
+
     readings = _convert_types(readings, numeric=(MACHINE_ID, target, *SENSORS, *NUMERIC_DERIVED))
     _check_missing_values(readings, required)
     _check_binary_target(readings, target)
