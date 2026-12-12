@@ -40,14 +40,11 @@ The project uses 100,000 readings from 50 machines to predict whether a reading 
 maintenance (`maintenance_required`: 0 = No, 1 = Yes). The goal is to help the maintenance team prioritise
 inspections and reduce unscheduled downtime. The assignment calls for exploratory data analysis, a
 comparison of at least three models and an analysis of which inputs contribute most to their predictions.
-See the [problem statement and data dictionary](ProjectData/Problem%20Statement.pdf) and the
-[project guidelines](ProjectData/Project%20Guidelines.pdf).
 
 ## 3. Project structure
 
 ```
 .
-├── ProjectData/                    # Assignment brief, guidelines and declaration template
 ├── data/
 │   └── proj_machine_readings.csv   # raw dataset (100,000 rows, 13 columns)
 ├── eda.ipynb                       # Task 1 – exploratory data analysis
